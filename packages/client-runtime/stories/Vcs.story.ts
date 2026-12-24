@@ -277,6 +277,28 @@ describe("Spec: VCS Subscriptions, Cached Refs, and Stacked Actions", () => {
   );
 
   it.effect(
+    "finishes an in-flight listRefs load when refs change meanwhile, then reloads once",
+    () => {
+      const box = Vcs.box("vcs-refs-invalidation-in-flight");
+
+      return Story.make({ name: "vcs-refs-invalidation-in-flight", hosts: [box] })(
+        Vcs.open(box, { refsServer: { gateLive: true } }),
+        Vcs.mountListRefs(box, "repo", { cwd: "/repo", limit: 100 }),
+        Vcs.expectListRefsRequest(box, { cwd: "/repo", limit: 100 }),
+
+        Vcs.invalidateRefs(box),
+        Vcs.mountListRefs(box, "other-repo", { cwd: "/other-repo", limit: 100 }),
+        // The next request is the other list's, so the pending load was not started over.
+        Vcs.expectListRefsRequest(box, { cwd: "/other-repo", limit: 100, refresh: true }),
+
+        Vcs.releaseLiveRefs(box),
+        Vcs.awaitListRefsSuccess(box, "repo"),
+        Vcs.expectListRefsRequest(box, { cwd: "/repo", limit: 100, refresh: true }),
+      );
+    },
+  );
+
+  it.effect(
     "interrupts an in-flight cached refs fetch on disconnect and retries cleanly after reconnect",
     () => {
       const box = Vcs.box("vcs-refs-disconnect-restart");
