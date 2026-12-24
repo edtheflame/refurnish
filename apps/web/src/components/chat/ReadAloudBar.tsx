@@ -1,4 +1,4 @@
-import { READ_ALOUD_SPEEDS } from "@t3tools/contracts";
+import { READ_ALOUD_SPEEDS } from "@t3tools/contracts/readAloud";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useGT } from "gt-react";
 import {
@@ -10,6 +10,7 @@ import {
   SquareIcon,
 } from "~/classicIcons";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { readAloudController } from "../../speech/readAloud";
 import {
@@ -28,6 +29,7 @@ import { VoiceWaveform } from "./VoiceInputPill";
  * how loud, how fast, and how to pause, jump back to it or stop.
  */
 export function useReadAloudStatusItem(): ComposerBannerStackItem | null {
+  const view = useOwnerWindow();
   const gt = useGT();
   const speedFormat = new Intl.NumberFormat(useFormattingLocale());
   const state = useSyncExternalStore(
@@ -47,9 +49,9 @@ export function useReadAloudStatusItem(): ComposerBannerStackItem | null {
     // Media events do not bubble, so only a capture listener hears every page video start.
     // The read-aloud audio is never in the document, so it does not pause itself.
     const pauseForMedia = () => readAloudController.pause();
-    document.addEventListener("play", pauseForMedia, true);
-    return () => document.removeEventListener("play", pauseForMedia, true);
-  }, [shown]);
+    view.document.addEventListener("play", pauseForMedia, true);
+    return () => view.document.removeEventListener("play", pauseForMedia, true);
+  }, [shown, view]);
   if (!shown) return null;
   const paused = state.status === "paused";
   const toggle = paused ? gt`Resume reading` : gt`Pause reading`;

@@ -1203,6 +1203,41 @@ export const UserCheckIcon = /* @__PURE__ */ draw(
     <path d="M10.75 7.25 12.25 8.75 15.25 5.5" />
   </>,
 );
+export const TabletIcon = /* @__PURE__ */ draw(
+  "tablet",
+  <>
+    <rect x="2.5" y="1" width="11" height="14" rx="2" />
+    <path d="M7 12.25h2" />
+  </>,
+);
+export const BookMarkedIcon = /* @__PURE__ */ draw(
+  "book-marked",
+  <>
+    <path d="M2.5 13V3a2 2 0 0 1 2-2h9v14h-9a2 2 0 0 1 0-4h9" />
+    <path d="M6.5 1v5.5L8.5 5l2 1.5V1" />
+  </>,
+);
+export const CodeXmlIcon = /* @__PURE__ */ draw(
+  "code-xml",
+  <path d="M4.25 5 1.25 8l3 3M11.75 5l3 3-3 3M9.25 2.75l-2.5 10.5" />,
+);
+export const PackageOpenIcon = /* @__PURE__ */ draw(
+  "package-open",
+  <>
+    <path d="M8 7v8M2.5 8.75v3L8 15l5.5-3.25v-3" />
+    <path d="M8 7 2.5 4 .75 6.5 6.25 9.5ZM8 7l5.5-3 1.75 2.5-5.5 3Z" />
+    <path d="M2.5 4 8 1l5.5 3" />
+  </>,
+);
+export const LayoutGridIcon = /* @__PURE__ */ draw(
+  "layout-grid",
+  <>
+    <rect x="1" y="1" width="5.75" height="5.75" rx="1.25" />
+    <rect x="9.25" y="1" width="5.75" height="5.75" rx="1.25" />
+    <rect x="1" y="9.25" width="5.75" height="5.75" rx="1.25" />
+    <rect x="9.25" y="9.25" width="5.75" height="5.75" rx="1.25" />
+  </>,
+);
 export const UserLockIcon = /* @__PURE__ */ draw(
   "user-lock",
   <>

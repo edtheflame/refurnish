@@ -13,11 +13,11 @@ import {
   linkRequestTargetName,
 } from "@t3tools/client-runtime/link-request";
 import type { ThreadStructureTurnItem } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { mSource, msg, type M } from "gt-react";
 import {
   secretRequestDisplay,
@@ -39,7 +39,7 @@ export type ComposerThreadRequest =
   | { readonly kind: "handoff"; readonly key: string; readonly item: HandoffRequestItem }
   | { readonly kind: "link"; readonly key: string; readonly item: LinkRequestItem };
 
-/** A projected row from the timeline or `ComposerActivity.items`. */
+/** A projected row from the timeline or the composer pill. */
 export interface ComposerThreadRequestSource {
   readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
   readonly item: OrchestrationV2TurnItem | ThreadStructureTurnItem;

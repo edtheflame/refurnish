@@ -1,4 +1,4 @@
-import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
 import { type M, mSource, msg } from "gt-react";
 
 import { trackSafePolygon, type SafePolygonSide } from "./lib/safePolygon";
@@ -291,6 +291,7 @@ export function showContextMenuFallback<T extends string>(
   position?: { x: number; y: number },
   source?: ContextMenuSource,
   m: M = mSource,
+  minWidth?: number,
 ): Promise<T | null> {
   dismissContextMenu();
   return new Promise<T | null>((resolve) => {
@@ -305,6 +306,11 @@ export function showContextMenuFallback<T extends string>(
     // Not `instanceof HTMLElement`: markup parsed in a pop-out belongs to its window.
     const previouslyFocusedElement =
       focusedElement !== null && "focus" in focusedElement ? (focusedElement as HTMLElement) : null;
+    // The button that opened this menu reports it open and names it, like the app's other menus.
+    const menuButton =
+      previouslyFocusedElement?.getAttribute("aria-haspopup") === "menu"
+        ? previouslyFocusedElement
+        : null;
     const menuStack: HTMLDivElement[] = [];
     const submenuTriggerStack: Array<HTMLButtonElement | undefined> = [];
     const safePolygonByLevel: Array<SubmenuSafePolygon | undefined> = [];
@@ -337,6 +343,7 @@ export function showContextMenuFallback<T extends string>(
       ownerDocument.removeEventListener("contextmenu", onContextMenu, true);
       ownerDocument.removeEventListener("focusin", onFocusIn);
       view.removeEventListener("blur", onWindowBlur);
+      menuButton?.setAttribute("aria-expanded", "false");
       const shouldRestoreFocus =
         restoreFocus && isNodeWithinMenuStack(ownerDocument.activeElement, menuStack);
       for (const menu of menuStack) {
@@ -464,13 +471,21 @@ export function showContextMenuFallback<T extends string>(
       const menu = document.createElement("div");
       // The surface, row and separator classes below match MenuPopup and MenuItem in ui/menu.tsx.
       menu.className =
-        "dropdown-glass pointer-events-auto fixed z-[10000] min-w-[min(10rem,calc(100vw-2rem))] max-w-sm overflow-hidden rounded-xl text-popover-foreground shadow-float outline-none [-webkit-app-region:no-drag]";
+        "dropdown-glass pointer-events-auto fixed z-[10000] min-w-[min(10rem,calc(100vw-2rem))] max-w-[min(24rem,calc(100vw-0.5rem))] overflow-hidden rounded-xl text-popover-foreground shadow-float outline-none [-webkit-app-region:no-drag]";
+      if (level === 0 && minWidth !== undefined) {
+        menu.style.minWidth = `min(${minWidth}px, calc(100vw - 0.5rem))`;
+      }
       menu.style.left = `${preferredLeft}px`;
       menu.style.top = `${preferredTop}px`;
       menu.dataset.level = String(level);
       menu.dataset.contextMenu = "true";
       menu.setAttribute("role", "menu");
-      menu.setAttribute("aria-label", parentTrigger?.textContent ?? m(msg("Context menu")));
+      menu.setAttribute(
+        "aria-label",
+        parentTrigger?.textContent ??
+          menuButton?.getAttribute("aria-label") ??
+          m(msg("Context menu")),
+      );
       menu.tabIndex = -1;
 
       const inner = document.createElement("div");
@@ -735,7 +750,6 @@ export function showContextMenuFallback<T extends string>(
         }
         // A fixed menu near the right edge shrinks to the space left; measure its real width.
         menu.style.width = "max-content";
-        menu.style.maxWidth = "min(24rem, calc(100vw - 0.5rem))";
         const { width } = menu.getBoundingClientRect();
         const roomLeft = parentTrigger.getBoundingClientRect().left - 4;
         const roomRight = view.innerWidth - preferredLeft;
@@ -748,6 +762,7 @@ export function showContextMenuFallback<T extends string>(
     ownerDocument.addEventListener("pointerdown", onPointerDown, true);
     ownerDocument.addEventListener("contextmenu", onContextMenu, true);
     openMenu(items, position?.x ?? 0, position?.y ?? 0, 0);
+    menuButton?.setAttribute("aria-expanded", "true");
     activeContextMenuDismiss = dismiss;
     // A keyboard-opened menu starts on its first action, a pointer-opened one on the menu itself.
     // Without a source, guess from :focus-visible, which screen reader browse mode does not set.

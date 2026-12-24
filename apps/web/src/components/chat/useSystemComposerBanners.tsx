@@ -3,7 +3,7 @@ import { T, msg, useGT, useMessages } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
@@ -15,6 +15,7 @@ import {
 import { WifiOffIcon } from "~/classicIcons";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { environmentCatalog } from "../../connection/catalog";
+import { retryClerkLoad } from "../clerk/clerkLoadFailure";
 import { ConnectionDiagnosisHeadline } from "../settings/ConnectionDiagnosisDetails";
 import { isDesktopLocalConnectionTarget } from "../../connection/desktopLocal";
 import {
@@ -227,6 +228,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           <T>Disconnect server</T>
         </Button>
       ) : undefined;
+    const signInMissing = unavailableConnection?.signInMissing === true;
     if (activeEnvironment && (showUnavailable || catchingUp)) {
       const { environmentId, label } = activeEnvironment;
       const reconnecting = environmentReconnecting || catchingUp;
@@ -237,12 +239,16 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         icon: <WifiOffIcon />,
         title: awaitingApproval
           ? gt`${{ environment: label }} is waiting to approve this device`
-          : reconnecting
-            ? gt`${{ environment: label }} is reconnecting`
-            : gt`${{ environment: label }} is offline`,
+          : signInMissing
+            ? gt`T3 Connect sign-in did not load`
+            : reconnecting
+              ? gt`${{ environment: label }} is reconnecting`
+              : gt`${{ environment: label }} is offline`,
         // While it reconnects, the title is the whole story. The reason matters once it gives up.
         description: awaitingApproval ? (
           (unavailableConnection?.error ?? undefined)
+        ) : signInMissing ? (
+          gt`Reload to reconnect ${{ environment: label }}.`
         ) : reconnecting ? undefined : (
           <ConnectionDiagnosisHeadline environment={activeEnvironment} />
         ),
@@ -254,10 +260,16 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
             <Button
               size="xs"
               variant="ghost"
-              disabled={catchingUp || unavailableConnection?.phase === "connecting"}
-              onClick={() => void handleReconnectActiveEnvironmentStable(environmentId)}
+              disabled={
+                !signInMissing && (catchingUp || unavailableConnection?.phase === "connecting")
+              }
+              onClick={() =>
+                signInMissing
+                  ? retryClerkLoad()
+                  : void handleReconnectActiveEnvironmentStable(environmentId)
+              }
             >
-              {reconnecting ? gt`Retry now` : gt`Reconnect`}
+              {signInMissing ? gt`Reload` : reconnecting ? gt`Retry now` : gt`Reconnect`}
             </Button>
           </>
         ),

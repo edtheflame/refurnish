@@ -158,7 +158,7 @@ export function PullRequestDetailTabBar<Tab extends string>({
     >
       {/* Quiet text tabs: muted words, the chosen one on the fill tint, no bar and no accent. */}
       <ToggleGroup
-        className="shrink-0"
+        className="max-w-full shrink-0 flex-wrap"
         size="segmented"
         variant="default"
         value={[value]}

@@ -8,7 +8,7 @@ import {
   Unlink2Icon,
   TriangleAlertIcon,
 } from "~/classicIcons";
-import type { PullRequestState } from "@t3tools/contracts";
+import type { PullRequestState } from "@t3tools/contracts/pullRequest";
 import { msg } from "gt-react";
 import type { Unresolved } from "~/i18n/messages";
 

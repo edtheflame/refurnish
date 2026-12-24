@@ -1,6 +1,5 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/shell";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
   promptTitle,
@@ -13,7 +12,8 @@ import { isCompleteTurnItemRow } from "@t3tools/client-runtime/state/threads";
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import type { EnvironmentId, RunId } from "@t3tools/contracts";
+import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import {
   ArrowDownIcon,
@@ -43,13 +43,15 @@ import {
 } from "react";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { projectedWorkEntry } from "~/session-logic";
-import { useHiddenThreadKeys } from "~/state/entities";
+import { useHiddenThreadKeys, useQuietThreadVisibleTurnItems } from "~/state/entities";
 import { textDirection } from "~/textDirection";
 import { Button, InlineButton } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { approvalTitle, PendingApprovalCard } from "./TimelinePendingApprovalRow";
-import { ThreadNow, type ThreadNowItem } from "./ThreadNow";
+import { FileLinkOpenerContext } from "../files/fileLinkOpener";
+import { openFileLinkFromChat } from "../files/FilePreviewDialog";
+import { ThreadNow, ThreadNowDisclosure, type ThreadNowItem } from "./ThreadNow";
 import { AgentElapsed } from "./AgentElapsed";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -77,7 +79,8 @@ export interface ComposerActivity {
   compacting: boolean;
   startedAt: string | null;
   completedAt: string | null;
-  items: readonly ThreadStructureVisibleTurnItem[];
+  /** The pill reads the rows itself, so a tool update renders the pill and not the chat screen. */
+  threadRef: ScopedThreadRef | null;
   workspaceRoot: string | undefined;
   checkpoints: readonly ThreadCheckpointSummary[];
   onAgents: () => void;
@@ -423,6 +426,7 @@ export function ComposerActivityPill({
   /** Hidden while the composer menu covers it, but still mounted to preserve partially filled requests. */
   parked?: boolean;
 }) {
+  const turnItems = useQuietThreadVisibleTurnItems(activity?.threadRef ?? null);
   const gt = useGT();
   const m = useMessages();
   const voice = parked ? null : voiceInput;
@@ -534,7 +538,7 @@ export function ComposerActivityPill({
   const background = work?.background;
   const current =
     activity?.working && runId
-      ? activity.items.findLast(({ item }) => item.runId === runId && item.status === "running")
+      ? turnItems.findLast(({ item }) => item.runId === runId && item.status === "running")
       : null;
   const command =
     current?.item.type === "command_execution" &&
@@ -575,7 +579,7 @@ export function ComposerActivityPill({
       : null;
   // A task list updates in an instant, so its progress stays in the panel between updates.
   const taskList = activity?.working
-    ? activity.items.findLast(({ item }) => item.runId === runId && item.type === "todo_list")
+    ? turnItems.findLast(({ item }) => item.runId === runId && item.type === "todo_list")
     : undefined;
   const tasksLabel =
     taskList?.item.type === "todo_list" &&
@@ -755,25 +759,31 @@ export function ComposerActivityPill({
         </div>
       )}
       {background && (
-        <div data-activity="background">
-          <div data-activity="process">
-            {work?.icon}
-            <span className="truncate font-medium">{gt`Background`}</span>
-            {!backgroundOnly && background.startedAtMs !== null && activity && (
-              <ActivityTime start={background.startedAtMs} environmentId={activity.environmentId} />
-            )}
-            <span data-activity="controls">{background.controls}</span>
+        <ThreadNowDisclosure>
+          <div data-activity="background">
+            <div data-activity="process">
+              {work?.icon}
+              <span className="truncate font-medium">{gt`Background`}</span>
+              {!backgroundOnly && background.startedAtMs !== null && activity && (
+                <ActivityTime
+                  start={background.startedAtMs}
+                  environmentId={activity.environmentId}
+                />
+              )}
+              <span data-activity="controls">{background.controls}</span>
+            </div>
+            <div data-activity="command">
+              {background.command ? (
+                <code dir="ltr" className="truncate">
+                  {background.preview}
+                </code>
+              ) : (
+                <span className="truncate">{background.preview}</span>
+              )}
+            </div>
+            {background.details}
           </div>
-          <div data-activity="command">
-            {background.command ? (
-              <code dir="ltr" className="truncate">
-                {background.preview}
-              </code>
-            ) : (
-              <span className="truncate">{background.preview}</span>
-            )}
-          </div>
-        </div>
+        </ThreadNowDisclosure>
       )}
       {totals && (
         <button
@@ -885,10 +895,12 @@ export function ComposerActivityPill({
           {questionRequest ? (
             <div hidden={!open || !!cardShown} data-activity="question">
               {asker && <ChildAsker asker={asker} />}
-              <ComposerPendingUserInputPanel
-                {...questionRequest}
-                pillCollapsed={!open || !!cardShown}
-              />
+              <FileLinkOpenerContext value={openFileLinkFromChat}>
+                <ComposerPendingUserInputPanel
+                  {...questionRequest}
+                  pillCollapsed={!open || !!cardShown}
+                />
+              </FileLinkOpenerContext>
             </div>
           ) : approval && open ? (
             <div data-activity="question">
