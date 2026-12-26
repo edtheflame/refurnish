@@ -19,6 +19,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { observeResize } from "~/lib/observeResize";
 import { allReachableShellsLiveAtom } from "../../state/shell";
+import { useThreadSelectionStore } from "../../threadSelectionStore";
 import { useUiStateStore } from "../../uiStateStore";
 import {
   pickSnoozePreset,
@@ -57,6 +58,7 @@ import {
 import {
   INBOX_ATTENTION_STATUSES,
   InboxRowMark,
+  JumpHintBadge,
   SIDEBAR_GROUP_DRAG_OFFSET,
   SIDEBAR_SORTABLE_DRAG_DISABLED,
   SIDEBAR_SORTABLE_DRAG_ENABLED,
@@ -81,6 +83,7 @@ import {
 type Thread = EnvironmentThreadShell;
 interface Outline {
   readonly id: string;
+  readonly lead: Thread | undefined;
   readonly group: ThreadGroup;
   /** The threads under the heading, in order. Its actions, mark and count cover all of them. */
   readonly members: readonly Thread[];
@@ -265,12 +268,13 @@ export function useSidebarOutlines(input: {
   }
   const outlineOf = (
     section: SidebarSection,
-    { group, members }: SidebarGroupEntry<Thread>,
+    { group, members, lead }: SidebarGroupEntry<Thread>,
   ): Outline => {
     const icon = groupIcons.get(group.id);
     const wakeAt = members[0]!.snoozedUntil;
     return {
       id: `group:${section}:${group.id}`,
+      lead,
       group: icon ? { ...group, icon } : group,
       section,
       members,
@@ -312,9 +316,14 @@ export function useSidebarOutlines(input: {
     groupOutlinesByGroup: new Map(listed.map((outline) => [outline.group.id, outline])),
     toggleGroup,
     // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
-    orderedThreadKeys: threadKeys.filter(
-      (key) => key === routeKey || !outlines.get(key)?.collapsed,
-    ),
+    orderedThreadKeys: threadKeys.filter((key) => {
+      const outline = outlines.get(key);
+      return (
+        key === routeKey ||
+        !outline?.collapsed ||
+        (outline.lead && threadKeyOf(outline.lead) === key)
+      );
+    }),
   };
 }
 
@@ -330,6 +339,10 @@ export function SidebarThreadGroup(props: {
   /** The drag left the list, so the heading stays in place. */
   contextDrag: boolean;
   onToggle: () => void;
+  onLeadClick: (event: React.MouseEvent, thread: Thread) => void;
+  onLeadContextMenu: (event: React.MouseEvent, thread: Thread) => void;
+  leadActive: boolean;
+  jumpLabel: string | undefined;
   onSettle: () => void;
   timestampFormat: TimestampFormat;
   snoozeNow: string;
@@ -344,7 +357,13 @@ export function SidebarThreadGroup(props: {
   branches: boolean;
 }) {
   const gt = useGT();
-  const { group, active, collapsed, members, id, section } = props.outline;
+  const { group, active, collapsed, members, id, section, lead } = props.outline;
+  const name = lead?.title ?? group.name;
+  const rowKey = lead ? threadKeyOf(lead) : id;
+  const expandable = !lead || members.length > 1;
+  const selected = useThreadSelectionStore(
+    (state) => !!lead && state.selectedThreadKeys.has(rowKey),
+  );
   const settled = section === "settled";
   const snoozed = section === "snoozed";
   // Pinning promotes snoozed and settled threads, so those sections do not offer it.
@@ -402,6 +421,8 @@ export function SidebarThreadGroup(props: {
   return (
     <li
       ref={setNodeRef}
+      data-thread-item={lead ? rowKey : undefined}
+      data-sidebar-section={section}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
         "group/thread-group relative flex shrink-0 list-none items-center",
@@ -439,17 +460,42 @@ export function SidebarThreadGroup(props: {
         setMenuOpen(true);
       }}
     >
+      {lead && expandable ? (
+        <button
+          type="button"
+          data-sidebar-toggle=""
+          data-sidebar-action-for={rowKey}
+          aria-label={name}
+          aria-expanded={!collapsed}
+          className="absolute inset-y-0 start-0 z-10 flex w-7 cursor-pointer items-center justify-center rounded-md hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onClick={props.onToggle}
+        >
+          <ChevronDownIcon className={cn("size-3 text-icon-muted", collapsed && "-rotate-90")} />
+        </button>
+      ) : null}
       <button
         type="button"
-        data-sidebar-row={id}
+        data-sidebar-row={rowKey}
         data-sidebar-parent={`shelf:${section === "active" ? "groups" : section}`}
-        aria-expanded={!collapsed}
-        onClick={props.onToggle}
+        aria-expanded={expandable ? !collapsed : undefined}
+        aria-current={props.leadActive ? "page" : undefined}
+        onClick={lead ? (event) => props.onLeadClick(event, lead) : props.onToggle}
+        onContextMenu={
+          lead
+            ? (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                props.onLeadContextMenu(event, lead);
+              }
+            : undefined
+        }
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
           "flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-md any-pointer-coarse:pe-9 text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           props.branches ? "ps-1.5 pe-2.5" : "ps-2 pe-2",
           "gap-2 text-inbox-title hover:bg-sidebar-row-hover",
+          selected && "bg-sidebar-row-selected",
+          props.leadActive && "bg-sidebar-row-active",
           active
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
@@ -462,29 +508,35 @@ export function SidebarThreadGroup(props: {
             props.branches ? "w-3" : "w-2.5",
           )}
         >
-          <ChevronDownIcon
-            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
-          />
+          {lead ? (
+            expandable ? null : (
+              <PinIcon className="size-3 text-icon-muted" />
+            )
+          ) : (
+            <ChevronDownIcon
+              className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+            />
+          )}
         </span>
         {group.icon ? <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" /> : null}
         <SharedTooltipTrigger
           render={
             <span
-              ref={(name) => {
-                if (name === null) return;
-                return observeResize(name, () =>
-                  setCutOffName(name.scrollWidth > name.clientWidth ? group.name : null),
+              ref={(node) => {
+                if (node === null) return;
+                return observeResize(node, () =>
+                  setCutOffName(node.scrollWidth > node.clientWidth ? name : null),
                 );
               }}
               className={"min-w-0 flex-1 truncate"}
-              dir={textDirection(group.name)}
+              dir={textDirection(name)}
             />
           }
-          label={group.name}
+          label={name}
           align="start"
-          disabled={cutOffName !== group.name || isDragging || menuOpen}
+          disabled={cutOffName !== name || isDragging || menuOpen}
         >
-          {group.name}
+          {name}
         </SharedTooltipTrigger>
         {sharedWake ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
@@ -504,33 +556,39 @@ export function SidebarThreadGroup(props: {
             menuOpen && "not-any-pointer-coarse:opacity-0",
           )}
         >
-          {showsMark ? members.length : null}
-          {showsMark ? (
-            <>
-              <span className="flex w-2.5 shrink-0 items-center justify-center">
-                <InboxRowMark
-                  kind={headingMarkKind(markStatus)}
-                  activity={markStatus === "waiting" ? "waiting" : "working"}
-                  label={undefined}
-                />
-              </span>
-              <span className="sr-only">{status.label}</span>
-            </>
-          ) : props.branches && status ? (
-            <>
-              <TopStatusIcon
-                icon={status.icon}
-                className={cn(
-                  "size-3",
-                  status.icon === "waiting" ? "text-info-foreground" : status.className,
-                )}
-              />
-              <span className="sr-only">{status.label}</span>
-            </>
+          {props.jumpLabel ? (
+            <JumpHintBadge label={props.jumpLabel} />
           ) : (
             <>
-              {members.length}
-              {props.outline.partial ? "+" : null}
+              {showsMark ? members.length : null}
+              {showsMark ? (
+                <>
+                  <span className="flex w-2.5 shrink-0 items-center justify-center">
+                    <InboxRowMark
+                      kind={headingMarkKind(markStatus)}
+                      activity={markStatus === "waiting" ? "waiting" : "working"}
+                      label={undefined}
+                    />
+                  </span>
+                  <span className="sr-only">{status.label}</span>
+                </>
+              ) : props.branches && status ? (
+                <>
+                  <TopStatusIcon
+                    icon={status.icon}
+                    className={cn(
+                      "size-3",
+                      status.icon === "waiting" ? "text-info-foreground" : status.className,
+                    )}
+                  />
+                  <span className="sr-only">{status.label}</span>
+                </>
+              ) : (
+                <>
+                  {members.length}
+                  {props.outline.partial ? "+" : null}
+                </>
+              )}
             </>
           )}
         </span>
@@ -556,7 +614,7 @@ export function SidebarThreadGroup(props: {
           <MenuTrigger
             render={
               <Button
-                data-sidebar-action-for={id}
+                data-sidebar-action-for={rowKey}
                 size="icon-xs"
                 variant="ghost-muted"
                 aria-label={gt`Group actions for ${{ name: group.name }}`}
@@ -612,7 +670,13 @@ export function SidebarThreadGroup(props: {
           {pinnable ? (
             <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
               {section === "pinned" ? <PinOffIcon /> : <PinIcon />}
-              {section === "pinned" ? <T>Unpin group</T> : <T>Pin group</T>}
+              {lead ? (
+                <T>Unpin thread</T>
+              ) : section === "pinned" ? (
+                <T>Unpin group</T>
+              ) : (
+                <T>Pin group</T>
+              )}
             </MenuItem>
           ) : null}
           <MenuItem disabled={!props.canSettle} onClick={props.onSettle}>

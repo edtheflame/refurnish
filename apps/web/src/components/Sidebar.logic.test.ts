@@ -1206,12 +1206,12 @@ describe("sidebar groups", () => {
   const pin = (pinOrderKey: string) => ({ pinnedAt: "2026-01-01T00:00:00.000Z", pinOrderKey });
   const now = "2026-01-10T00:00:00.000Z";
 
-  it("pins only the groups pinned as groups and keeps the others in name order", () => {
+  it("keeps manual group pins first and promotes a pinned thread above its siblings", () => {
     const threads = [
       member("z1", "Zeta", { createdAt: "2026-01-09T00:00:00.000Z" }),
       member("t10", "Task 10"),
       member("t2", "Task 2"),
-      // A pinned thread lists first in its group and leaves the group where it is.
+      // The first pin in pin order leads, even when another thread needs input.
       member("a1", "Alpha", { createdAt: "2026-01-05T00:00:00.000Z" }),
       member("a2", "Alpha", { createdAt: "2026-01-06T00:00:00.000Z" }),
       member("a3", "Alpha", pin("m")),
@@ -1227,10 +1227,9 @@ describe("sidebar groups", () => {
         entries.map(({ group, members }) => [group.name, ...members.map((thread) => thread.id)]);
       return { pinned: list(pinned), unpinned: list(unpinned) };
     };
-    expect(arrange([])).toEqual({
-      pinned: [],
+    expect(arrange([], ["a2"])).toEqual({
+      pinned: [["Alpha", "a4", "a2", "a3", "a1"]],
       unpinned: [
-        ["Alpha", "a4", "a3", "a2", "a1"],
         ["Task 2", "t2"],
         ["Task 10", "t10"],
         ["Zeta", "z1"],

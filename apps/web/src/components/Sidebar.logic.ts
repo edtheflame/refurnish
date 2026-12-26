@@ -198,9 +198,10 @@ export function sortSidebarRowsByActivity<
 /** A thread group as the sidebar lists it, under Pinned or under Groups. */
 export interface SidebarGroupEntry<T> {
   readonly group: ThreadGroup;
+  /** A pinned thread can head the group without saving a separate group pin. */
+  readonly lead?: T | undefined;
   /**
-   * Every thread of the group that is neither snoozed nor settled: the ones that need the user
-   * first, then pins, then by activity.
+   * Live threads in display order. After the lead come requests, other pins and recent activity.
    */
   readonly members: readonly T[];
 }
@@ -218,8 +219,8 @@ type GroupedThread = Pick<
 >;
 
 /**
- * Splits grouped threads into pinned groups, in the order of `pinnedGroupIds`, and the rest by
- * name. Only a pin on the group itself places it under Pinned, and no activity moves a group.
+ * Keep manual group pins first. The remaining groups follow their first thread pin,
+ * or list by name under Groups. Activity only reorders the children.
  */
 export function arrangeSidebarGroups<T extends GroupedThread>(input: {
   readonly threads: readonly T[];
@@ -230,6 +231,13 @@ export function arrangeSidebarGroups<T extends GroupedThread>(input: {
   readonly pinned: readonly SidebarGroupEntry<T>[];
   readonly unpinned: readonly SidebarGroupEntry<T>[];
 } {
+  const rank = new Map(input.pinnedGroupIds.map((id, index) => [id, index]));
+  const leaders = new Map<string, T>();
+  for (const pin of sortPinnedThreadsByOrderKey(input.threads.filter((t) => t.pinnedAt != null))) {
+    if (!pin.group || rank.has(pin.group.id)) continue;
+    rank.set(pin.group.id, rank.size);
+    leaders.set(pin.group.id, pin);
+  }
   const entries = [...threadGroups(input.threads).values()].map((threads) => {
     const asks = threads
       .flatMap((thread) => {
@@ -244,9 +252,14 @@ export function arrangeSidebarGroups<T extends GroupedThread>(input: {
       ...sortPinnedThreadsByOrderKey(rest.filter((thread) => thread.pinnedAt != null)),
       ...sortSidebarRowsByActivity(rest.filter((thread) => thread.pinnedAt == null)),
     ];
-    return { group: members[0]!.group!, members };
+    const group = members[0]!.group!;
+    const lead = leaders.get(group.id);
+    return {
+      group,
+      lead,
+      members: lead ? [lead, ...members.filter((thread) => thread !== lead)] : members,
+    };
   });
-  const rank = new Map(input.pinnedGroupIds.map((id, index) => [id, index]));
   return {
     pinned: entries
       .filter(({ group }) => rank.has(group.id))

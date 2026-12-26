@@ -1802,7 +1802,7 @@ describe("sidebar order", () => {
           updatedAt: "2026-01-11T00:00:00.000Z",
         },
       }),
-      // Pinned inside its group: the group stays where it is.
+      // The pinned thread heads its group and stays visible when folded.
       thread("busy-pin", "busy", { pinnedAt: "2026-01-02T00:00:00.000Z", pinOrderKey: "a0" }),
       thread("done-1", "finished", done("done-1", "2026-01-11")),
       thread("done-2", "finished", done("done-2", "2026-01-12")),
@@ -1838,10 +1838,10 @@ describe("sidebar order", () => {
       .toEqual([
         "shelf:pinned",
         "group:pinned:pinned",
+        "busy-pin",
         "single-pin",
         "shelf:groups",
         "group:active:asking",
-        "group:active:busy",
         "group:active:finished",
         "done-2",
         "done-1",
@@ -1854,7 +1854,14 @@ describe("sidebar order", () => {
       screen.container.querySelector<HTMLElement>(`[data-sidebar-row="${id}"]`)!;
     // The closed groups say how many threads they hold and what is going on inside.
     expect(row("group:active:asking").textContent).toBe("Group asking3Input");
-    expect(row("group:active:busy").textContent).toBe("Group busy2Working");
+    expect(row("local:busy-pin").textContent).toBe("busy-pin2Working");
+    expect(row("local:busy-pin").dataset.sidebarParent).toBe("shelf:pinned");
+    const toggle =
+      row("local:busy-pin").parentElement!.querySelector<HTMLElement>("[data-sidebar-toggle]")!;
+    await userEvent.click(toggle);
+    await expect.poll(() => rows().slice(2, 5)).toEqual(["busy-pin", "runs", "single-pin"]);
+    expect(row("local:runs").dataset.sidebarParent).toBe("local:busy-pin");
+    await userEvent.click(toggle);
     expect(row("group:pinned:pinned").textContent).toBe("Group pinned2Done");
     // The rows of an open group speak for themselves.
     expect(row("group:active:finished").textContent).toBe("Group finished3");
@@ -1862,13 +1869,15 @@ describe("sidebar order", () => {
     // Open, a group lists the threads that ask first.
     await userEvent.click(row("group:active:asking"));
     await expect
-      .poll(() => rows().slice(4, 8))
+      .poll(() => rows().slice(5, 9))
       .toEqual(["group:active:asking", "ask-1", "ask-2", "quiet"]);
     await userEvent.click(row("group:active:asking"));
 
     // Number keys count the visible rows only, so they skip the threads of closed groups.
     await userEvent.keyboard("{Control>}2{/Control}");
-    await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe("/local/done-2"));
+    await vi.waitFor(() =>
+      expect(screen.router!.state.location.pathname).toBe("/local/single-pin"),
+    );
 
     // One click folds every group. The heading then says that a thread inside asks.
     await userEvent.click(row("shelf:groups"));
@@ -1877,24 +1886,33 @@ describe("sidebar order", () => {
       .toEqual([
         "shelf:pinned",
         "group:pinned:pinned",
+        "busy-pin",
         "single-pin",
         "shelf:groups",
         "shelf:needs",
         "asks-alone",
         "shelf:idle",
       ]);
-    expect(row("shelf:groups").textContent).toBe("Groups3Input");
+    expect(row("shelf:groups").textContent).toBe("Groups2Input");
     await userEvent.click(row("shelf:groups"));
     await expect.poll(() => rows().length).toBe(13);
-    expect(row("shelf:groups").textContent).toBe("Groups3");
+    expect(row("shelf:groups").textContent).toBe("Groups2");
 
     // Pinning a group pins the group, not its threads.
-    await userEvent.click(row("group:active:busy").parentElement!.querySelector("[aria-label]")!);
+    await userEvent.click(row("group:active:asking").parentElement!.querySelector("[aria-label]")!);
     await userEvent.click(page.getByRole("menuitem", { name: "Pin group", exact: true }));
     await expect
-      .poll(() => rows().slice(0, 4))
-      .toEqual(["shelf:pinned", "group:pinned:busy", "group:pinned:pinned", "single-pin"]);
-    expect(window.localStorage.getItem("classic:sidebar:pinned-groups")).toBe('["busy","pinned"]');
+      .poll(() => rows().slice(0, 5))
+      .toEqual([
+        "shelf:pinned",
+        "group:pinned:asking",
+        "group:pinned:pinned",
+        "busy-pin",
+        "single-pin",
+      ]);
+    expect(window.localStorage.getItem("classic:sidebar:pinned-groups")).toBe(
+      '["asking","pinned"]',
+    );
   });
 });
 

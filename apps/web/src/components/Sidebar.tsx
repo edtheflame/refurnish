@@ -77,6 +77,7 @@ import {
   type ThreadGroup,
   type ThreadId,
 } from "@t3tools/contracts";
+import { contextMenuSourceOf } from "../contextMenuSource";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
 import { ChevronDownIcon, PlusIcon } from "~/classicIcons";
@@ -2486,6 +2487,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const pinThreadGroup = useStableCallback((outlineId: string) => {
     const outline = groupOutlines.get(outlineId);
     if (!outline) return;
+    if (outline.lead) {
+      attemptUnpin(scopeThreadRef(outline.lead.environmentId, outline.lead.id));
+      return;
+    }
     const confirmation =
       outline.section === "pinned" ? requestThreadGroupUnpinConfirmation(outline.group.name) : null;
     if (projectFolders === null) {
@@ -2644,17 +2649,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           group,
           ...(outline.collapsed ? { collapsed: true } : {}),
         },
-        ...outline.members.map((thread): SidebarListItem => {
-          const key = threadShellKey(thread);
-          return {
-            kind: "thread",
-            key,
-            section,
-            group,
-            // A collapsed group keeps the open thread's row, so the user can see where they are.
-            ...(outline.collapsed && key !== routeRowThreadKey ? { hidden: true } : {}),
-          };
-        }),
+        ...outline.members
+          .filter((thread) => thread !== outline.lead)
+          .map((thread): SidebarListItem => {
+            const key = threadShellKey(thread);
+            return {
+              kind: "thread",
+              key,
+              section,
+              group,
+              // A collapsed group keeps the open thread's row, so the user can see where they are.
+              ...(outline.collapsed && key !== routeRowThreadKey ? { hidden: true } : {}),
+            };
+          }),
       ];
     };
     const rowsOf = (
@@ -4203,15 +4210,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
-                      const rowVariant = outline
-                        ? "outline"
-                        : folderRow
-                          ? folderRowsMultiline
-                            ? "folder-multiline"
-                            : "folder"
-                          : isCard
-                            ? "card"
-                            : "slim";
+                      const rowVariant =
+                        outline && outline.lead !== thread
+                          ? "outline"
+                          : folderRow
+                            ? folderRowsMultiline
+                              ? "folder-multiline"
+                              : "folder"
+                            : isCard
+                              ? "card"
+                              : "slim";
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
@@ -4242,7 +4250,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           layout={rowLayout}
                           section={section}
                           navigationParent={
-                            outline?.id ??
+                            (outline?.lead === thread
+                              ? "shelf:pinned"
+                              : outline?.lead
+                                ? threadShellKey(outline.lead)
+                                : outline?.id) ??
                             folderRow ??
                             (needsKeys.has(threadKey) ? "shelf:needs" : undefined) ??
                             (section === "active"
@@ -4343,12 +4355,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
-                        const pinTargets =
-                          projectFolders === null ? null : groupPinTargets(outline);
+                        const leadKey = outline.lead ? threadShellKey(outline.lead) : null;
+                        if (outline.lead && leadKey === renamingThreadKey) {
+                          items.push(renderThreadRow(outline.lead, item.section));
+                          continue;
+                        }
+                        const pinTargets = outline.lead
+                          ? [outline.lead]
+                          : projectFolders === null
+                            ? null
+                            : groupPinTargets(outline);
                         items.push(
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
+                            leadActive={leadKey !== null && leadKey === routeRowThreadKey}
+                            jumpLabel={
+                              showJumpHints && leadKey ? jumpLabelByKey.get(leadKey) : undefined
+                            }
+                            onLeadClick={(event, thread) =>
+                              handleThreadClick(
+                                event,
+                                scopeThreadRef(thread.environmentId, thread.id),
+                              )
+                            }
+                            onLeadContextMenu={(event, thread) =>
+                              handleThreadContextMenu(
+                                scopeThreadRef(thread.environmentId, thread.id),
+                                { x: event.clientX, y: event.clientY },
+                                contextMenuSourceOf(event),
+                              )
+                            }
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             branches={groupLinesBranch}
                             canEdit={canOperateThreads(outline.members)}
@@ -4365,6 +4402,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             onPin={pinThreadGroup}
                             contextDrag={isContextDrag}
                             draggable={
+                              !outline.lead &&
                               (outline.section === "pinned" || outline.section === "active") &&
                               optimisticDrop === null
                             }
