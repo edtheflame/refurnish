@@ -1,3 +1,5 @@
+import { use } from "react";
+import { HiddenThreadContext } from "./backgroundThread";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
 import { RightPanelSheet } from "../RightPanelSheet";
 import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
@@ -27,6 +29,8 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     layoutControls,
     ...tabs
   } = props;
+  // A sheet is portaled outside the hidden thread. Leave its tab selection intact.
+  const hidden = use(HiddenThreadContext);
   const inlineSize = usePreviewPanelInlineSize({
     container: workspaceLayoutElement,
     widthStorageKey,
@@ -45,7 +49,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
   return (
     <RightPanelSheet
       animationDurationMs={sheetAnimationDurationMs}
-      open={tabs.open === true}
+      open={tabs.open === true && !hidden}
       onClose={onCloseSheet}
     >
       <RightPanelTabs
