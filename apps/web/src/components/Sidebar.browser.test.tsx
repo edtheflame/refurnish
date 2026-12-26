@@ -1525,6 +1525,22 @@ describe("sidebar order", () => {
     expect(settled.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
       snoozedRect.bottom,
     );
+    // In a tall sidebar the spare space sits above Working, which rests on the headings at the bottom.
+    const frame = screen.container.querySelector<HTMLElement>(".h-60")!;
+    frame.style.height = "1000px";
+    const box = (selector: string) =>
+      screen.container.querySelector(selector)!.getBoundingClientRect();
+    await expect
+      .poll(
+        () =>
+          box('[data-testid="sidebar-working-header"]').top -
+          box('[data-thread-item$=":old-idle"]').bottom,
+      )
+      .toBeGreaterThan(100);
+    expect(
+      snoozed.element().getBoundingClientRect().top - lastThread.getBoundingClientRect().bottom,
+    ).toBeLessThan(20);
+    frame.style.height = "";
     await userEvent.click(snoozed);
     await expect.element(screen.getByText("snoozed", { exact: true })).toBeVisible();
     await expect.element(settled).toHaveAttribute("aria-expanded", "false");
