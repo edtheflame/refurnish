@@ -1,3 +1,4 @@
+import { RegistryProvider } from "@effect/atom-react";
 import appCss from "../index.css?inline";
 import {
   createMemoryHistory,
@@ -20,6 +21,7 @@ import {
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   SourceControlProviderKind,
   RunId,
@@ -57,7 +59,7 @@ import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
-import Sidebar from "./Sidebar";
+import Sidebar, { sidebarProviderEntriesAtom } from "./Sidebar";
 import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
@@ -1548,6 +1550,133 @@ describe("sidebar order", () => {
     await userEvent.click(snoozed);
     await expect.element(screen.getByText("settled", { exact: true })).toBeVisible();
     expect(screen.container.querySelector('[data-thread-item$=":snoozed"]')).toBeNull();
+  });
+
+  it("ends every default row with its provider's logo, in one column", async () => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    const drafts = useComposerDraftStore.getState();
+    stack.defer(() => useComposerDraftStore.setState(drafts, true));
+    const local = project("web");
+    const remote = { ...project("api"), environmentId: EnvironmentId.make("remote") };
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(local.environmentId);
+    stack.defer(() => vi.mocked(usePrimaryEnvironmentId).mockRestore());
+    vi.mocked(useEnvironmentIdentities).mockReturnValue([
+      { environmentId: local.environmentId, label: "This Mac" },
+      { environmentId: remote.environmentId, label: "Studio" },
+    ]);
+    stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
+    const claude = ProviderInstanceId.make("claudeAgent");
+    const codex = ProviderInstanceId.make("codex");
+    const thread = (
+      id: string,
+      instanceId: ProviderInstanceId,
+      extra: Parameters<typeof makeThreadFixture>[0] = {},
+    ) =>
+      makeThreadFixture({
+        environmentId: local.environmentId,
+        projectId: local.id,
+        id: ThreadId.make(id),
+        title: id,
+        modelSelection: { instanceId, model: "default" },
+        ...extra,
+      });
+    const threads = [
+      thread("claude", claude),
+      thread("codex", codex),
+      thread("switched", claude, { providerInstanceHistory: [codex, claude] }),
+      thread("draft", codex),
+      thread("remote", claude, { environmentId: remote.environmentId, projectId: remote.id }),
+      thread("linked", codex, {
+        pullRequests: [
+          {
+            host: "github.com",
+            repository: "example/web",
+            number: 42,
+            url: "https://github.com/example/web/pull/42",
+            source: "manual",
+            linkedAt: "2026-01-01T00:00:00.000Z",
+            snapshot: null,
+            stack: null,
+          },
+        ],
+      }),
+    ];
+    drafts.setPrompt(scopeThreadRef(local.environmentId, ThreadId.make("draft")), "Unsent");
+    vi.mocked(useProjects).mockReturnValue([local, remote]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    const config = { environment: { capabilities: {} } } as unknown as EnvironmentServerConfig;
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [local.environmentId, config],
+        [remote.environmentId, config],
+      ]),
+    );
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    const entries = new Map(
+      (
+        [
+          [claude, "Claude"],
+          [codex, "Codex"],
+        ] as const
+      ).map(([instanceId, displayName]) => [
+        instanceId as string,
+        {
+          instanceId,
+          driverKind: ProviderDriverKind.make(instanceId),
+          displayName,
+          enabled: true,
+          models: [],
+        },
+      ]),
+    );
+    await using screen = await render(
+      <RegistryProvider
+        initialValues={[
+          [
+            sidebarProviderEntriesAtom,
+            new Map([
+              [local.environmentId as string, entries],
+              [remote.environmentId as string, entries],
+            ]),
+          ],
+        ]}
+      >
+        <SidebarProvider>
+          <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
+        </SidebarProvider>
+      </RegistryProvider>,
+    );
+    await expect.element(screen.getByText("switched", { exact: true })).toBeVisible();
+    const rows = threads.map((shell) => {
+      const row = screen.container.querySelector(`[data-thread-item$=":${shell.id}"]`)!;
+      const logos = [...row.querySelectorAll("[data-inbox-row-provider] svg")];
+      return {
+        id: shell.id as string,
+        logos: logos.length,
+        right: Math.round(logos.at(-1)?.getBoundingClientRect().right ?? 0),
+      };
+    });
+    // A thread that changed provider keeps the earlier one behind the current one.
+    expect(rows.map((row) => [row.id, row.logos])).toEqual([
+      ["claude", 1],
+      ["codex", 1],
+      ["switched", 2],
+      ["draft", 1],
+      ["remote", 1],
+      ["linked", 1],
+    ]);
+    expect(new Set(rows.map((row) => row.right)).size).toBe(1);
+    expect(rows[0]!.right).toBeGreaterThan(0);
   });
 
   it("closes Idle down to the open thread and remembers it", async () => {

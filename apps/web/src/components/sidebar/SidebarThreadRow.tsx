@@ -2383,6 +2383,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     </span>
                   ) : null}
                   {draftIndicator}
+                  {/* Always last, so the logos line up under the times. The hover card names it. */}
+                  <span
+                    aria-hidden
+                    data-inbox-row-provider
+                    className={cn(
+                      "pointer-events-none inline-flex shrink-0",
+                      machineLabel === null &&
+                        !prBadge &&
+                        !issueBadge &&
+                        !draftIndicator &&
+                        "ms-auto",
+                    )}
+                  >
+                    {providerIcon}
+                  </span>
                 </>
               ) : null
             }
