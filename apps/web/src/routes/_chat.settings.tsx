@@ -41,7 +41,10 @@ import {
 import { useEnvironments } from "../state/environments";
 import { SettingsScopeNotice } from "../components/settings/SettingsScopeNotice";
 import { SETTINGS_DEVICE_ONLY_PATHS } from "../components/settings/SettingsScopeSentence";
-import { SettingsPageContainer } from "../components/settings/settingsLayout";
+import {
+  SettingsLoadingNotice,
+  SettingsPageContainer,
+} from "../components/settings/settingsLayout";
 import { useRenderedSettingsPathname } from "../components/settings/useRenderedSettingsPathname";
 import {
   redirectSettingsEntry,
@@ -73,7 +76,7 @@ function RestoreDeviceDefaultsButton({ onRestored }: { onRestored: () => void })
 }
 
 function SettingsScopeBoundary({ pathname, children }: { pathname: string; children: ReactNode }) {
-  const { scope, connectedEnvironments } = useSettingsScope();
+  const { scope, connectedEnvironments, configPending } = useSettingsScope();
   const { environments } = useEnvironments();
   const gt = useGT();
   const m = useMessages();
@@ -106,6 +109,7 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
       : null);
   if (
     scope.kind !== "unavailable" &&
+    !configPending &&
     searchTarget &&
     targetAvailability &&
     !targetAvailability.isTargetAvailable
@@ -153,6 +157,13 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
         <p className="text-sm text-muted-foreground">{scope.message}</p>
       </SettingsPageContainer>
     );
+  if (scope.kind === "environment" && configPending) {
+    return (
+      <SettingsPageContainer>
+        <SettingsLoadingNotice />
+      </SettingsPageContainer>
+    );
+  }
   if (scope.kind === "environment" && connectedEnvironments.length === 0) {
     return (
       <SettingsPageContainer>

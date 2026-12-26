@@ -1,11 +1,8 @@
 import "./UsagePane.css";
 
 import { useAtomValue } from "@effect/atom-react";
-import {
-  USAGE_CONTRACT_VERSION,
-  type EnvironmentId,
-  type UsageProviderKind,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts/usage";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import {
@@ -41,7 +38,8 @@ import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { environmentPresentations } from "../../state/presentation";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
-import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/state/usage-selection";
+import { useUsage } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { resolveHour12 } from "../../timestampFormat";
 import { ProjectPinButton } from "../ProjectPinButton";
@@ -687,7 +685,9 @@ function UsageEnvironmentFilter({
                 }}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate">{environment.label}</span>
+                  <span dir="auto" className="min-w-0 flex-1 truncate">
+                    {environment.label}
+                  </span>
                   <span
                     className={cn(
                       "shrink-0 text-xs text-muted-foreground",

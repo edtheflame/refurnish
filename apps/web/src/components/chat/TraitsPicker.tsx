@@ -7,15 +7,11 @@ import {
   isReasoningSelect,
   isReasoningControl,
 } from "@t3tools/client-runtime/model-traits";
-import {
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
-  type ScopedThreadRef,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import {
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,
@@ -412,9 +408,12 @@ export function isComposerModelOption(descriptor: ProviderOptionDescriptor) {
   );
 }
 
-export const TraitsMenuContent = memo(function TraitsMenuContentImpl(
-  props: TraitsSelectionInput & { composer?: boolean },
-) {
+type TraitsPickerProps = TraitsSelectionInput & { closeOnClick?: boolean };
+
+export const TraitsMenuContent = memo(function TraitsMenuContentImpl({
+  closeOnClick = true,
+  ...props
+}: TraitsPickerProps & { composer?: boolean }) {
   const traits = useTraitsSelection(props);
   const resolve = useMessages();
   const {
@@ -478,7 +477,7 @@ export const TraitsMenuContent = memo(function TraitsMenuContentImpl(
                 <MenuRadioItem
                   key={option.id}
                   value={option.id}
-                  closeOnClick
+                  closeOnClick={closeOnClick}
                   disabled={ultrathinkInBodyText && descriptor.id === primarySelectDescriptor?.id}
                 >
                   <span className="flex w-full min-w-0 flex-col">
@@ -511,7 +510,7 @@ export const TraitsMenuContent = memo(function TraitsMenuContentImpl(
               onValueChange={(value) => traits.changeBoolean(descriptor.id, value === "on")}
             >
               {(["on", "off"] as const).map((value) => (
-                <MenuRadioItem key={value} value={value} closeOnClick>
+                <MenuRadioItem key={value} value={value} closeOnClick={closeOnClick}>
                   <span className="flex w-full min-w-0 items-center justify-between gap-3">
                     <span>
                       {value === "on" ? (
@@ -537,7 +536,7 @@ export const TraitsPicker = memo(function TraitsPicker({
   hidden = false,
   disabled = false,
   ...props
-}: TraitsSelectionInput & {
+}: TraitsPickerProps & {
   size?: ComposerControlSize;
   hidden?: boolean;
   disabled?: boolean;

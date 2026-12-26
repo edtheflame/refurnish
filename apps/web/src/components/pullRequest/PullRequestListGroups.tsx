@@ -1,4 +1,6 @@
-import type { EnvironmentId, PullRequestAction } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestAction } from "@t3tools/contracts/pullRequest";
+import { type EnvironmentPullRequestEntry } from "@t3tools/client-runtime/pull-request-list-merge";
 import {
   EyeIcon,
   InboxIcon,
@@ -16,7 +18,6 @@ import {
   pullRequestEntryKey,
   pullRequestNeedOf,
   scorePullRequestMatch,
-  type EnvironmentPullRequestEntry,
   type PullRequestGroup,
   type PullRequestViewers,
 } from "./pullRequestList.logic";

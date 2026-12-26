@@ -1,5 +1,8 @@
 import { type ChatFileAttachment, type ChatImageAttachment } from "../../types";
-import type { ComposerContextRecord, KnownComposerContextRecord } from "@t3tools/contracts";
+import type {
+  ComposerContextRecord,
+  KnownComposerContextRecord,
+} from "@t3tools/contracts/composerContext";
 import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
 import { asKnownContextRecord } from "~/lib/composerContextRecords";
@@ -12,18 +15,15 @@ export function userMessageFileLabel(
 }
 
 const LONE_IMAGE_MAX_HEIGHT_PX = 192;
-const LONE_IMAGE_MIN_WIDTH_PX = 96;
+/** Keeps a sliver of an image tappable; past it the whole image still shows, letterboxed. */
+export const LONE_IMAGE_MIN_SIDE_PX = 24;
 
-/**
- * A lone image's frame at full column width, in CSS px. The frame keeps the image's own
- * shape up to 192px tall and is never larger than the image; a narrower column shrinks
- * it proportionally. Only a very tall image's frame is wider than its shape, so it crops.
- */
+/** A lone image's frame in a wide column: its own shape, at most 192px tall and never upscaled. */
 export function loneImageFrameSize(natural: { width: number; height: number }) {
   const height = Math.min(natural.height, LONE_IMAGE_MAX_HEIGHT_PX);
   const width = Math.max(
     (height * natural.width) / natural.height,
-    Math.min(LONE_IMAGE_MIN_WIDTH_PX, natural.width),
+    Math.min(LONE_IMAGE_MIN_SIDE_PX, natural.width),
   );
   return { width, height };
 }

@@ -1,10 +1,10 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   ChatAttachment,
   ChatFileAttachment,
-  EnvironmentId,
-  ScopedThreadRef,
   SnapShotSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
@@ -14,6 +14,7 @@ import {
   FileIcon,
   FolderIcon,
   ImageIcon,
+  KeyRoundIcon,
   PlusIcon,
   PlayIcon,
   XIcon,
@@ -58,6 +59,7 @@ import "./ComposerCommandMenu.css";
 import type { PreparingComposerImage } from "./preparingComposerImages";
 import {
   attachVideoThumbnail,
+  buildAttachmentVideoAsset,
   buildExpandedImagePreview,
   type ExpandedImagePreview,
 } from "./ExpandedImagePreview";
@@ -67,6 +69,7 @@ import { SnapShotContentsButton } from "./SnapShotAttachmentDetails";
 import "./ComposerAttachmentStrip.css";
 import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useAssetUrlState } from "../../assets/assetUrls";
 
 function ComposerAttachmentUploadProgress({
   id,
@@ -99,9 +102,41 @@ function ComposerVideoThumbnail({ file }: { file: File }) {
     return attachVideoThumbnail(video, file);
   };
 
+  return <ComposerVideoFrame ref={setVideo} />;
+}
+
+/** A draft restored after reload has no local bytes, only its uploaded copy. */
+function ComposerUploadedVideoThumbnail({
+  environmentId,
+  attachmentId,
+  name,
+  mimeType,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly attachmentId: string;
+  readonly name: string;
+  readonly mimeType: string;
+}) {
+  const { resource } = buildAttachmentVideoAsset(environmentId, {
+    id: attachmentId,
+    name,
+    mimeType,
+  });
+  const assetUrl = useAssetUrlState(environmentId, resource);
+  return <ComposerVideoFrame src={assetUrl._tag === "Success" ? assetUrl.url : undefined} />;
+}
+
+function ComposerVideoFrame({
+  ref,
+  src,
+}: {
+  readonly ref?: Ref<HTMLVideoElement>;
+  readonly src?: string | undefined;
+}) {
   return (
     <video
-      ref={setVideo}
+      ref={ref}
+      src={src}
       muted
       playsInline
       preload="metadata"
@@ -384,6 +419,16 @@ export function ComposerAttachmentMediaRow({
           supportsAttachmentUploads &&
           fileFitsUploadLimit(file, maxFileAttachmentBytes, environmentId);
         const upload = fileCanUpload ? uploadsByImageId[file.id] : undefined;
+        const thumbnail = file.file ? (
+          <ComposerVideoThumbnail file={file.file} />
+        ) : file.uploadedAttachmentId && file.uploadEnvironmentId ? (
+          <ComposerUploadedVideoThumbnail
+            environmentId={file.uploadEnvironmentId}
+            attachmentId={file.uploadedAttachmentId}
+            name={file.name}
+            mimeType={file.mimeType}
+          />
+        ) : null;
         return (
           <div key={file.id} data-composer-chip="" data-composer-chip-kind="video">
             <button
@@ -402,7 +447,7 @@ export function ComposerAttachmentMediaRow({
               }}
             >
               <span data-composer-chip-thumb="">
-                {file.file && <ComposerVideoThumbnail file={file.file} />}
+                {thumbnail}
                 <PlayIcon aria-hidden="true" />
               </span>
               <span data-composer-chip-name="" dir={textDirection(file.name)}>
@@ -1001,14 +1046,17 @@ export function ComposerAttachInput({
 export function ComposerAttachButton({
   onOpenPicker,
   onPickFolder,
+  onAddSecret,
 }: {
   readonly onOpenPicker: () => void;
-  /** Present when a folder can be attached; the button then opens a Files / Folder menu. */
+  /** Present when a folder can be attached; the button then opens a menu. */
   readonly onPickFolder?: (() => void) | undefined;
+  /** Present when the environment can keep a key out of chat; the button then opens a menu. */
+  readonly onAddSecret?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const icon = <PlusIcon aria-hidden="true" />;
-  if (onPickFolder === undefined) {
+  if (onPickFolder === undefined && onAddSecret === undefined) {
     return (
       <SharedTooltipTrigger
         render={
@@ -1031,27 +1079,22 @@ export function ComposerAttachButton({
       </SharedTooltipTrigger>
     );
   }
+  const label =
+    onAddSecret === undefined
+      ? gt`Attach files or a folder`
+      : onPickFolder === undefined
+        ? gt`Attach files or a secret`
+        : gt`Attach`;
   return (
     <Menu>
       <SharedTooltipTrigger
         render={
           <MenuTrigger
             data-composer-attach-trigger=""
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={gt`Attach files or a folder`}
-              />
-            }
+            render={<Button type="button" variant="ghost" size="icon-sm" aria-label={label} />}
           />
         }
-        label={
-          <>
-            <T>Attach files or a folder</T>
-          </>
-        }
+        label={label}
       >
         {icon}
       </SharedTooltipTrigger>
@@ -1065,10 +1108,20 @@ export function ComposerAttachButton({
           <FileIcon aria-hidden="true" />
           <T context="attach menu item, opens a file picker">Files…</T>
         </MenuItem>
-        <MenuItem onClick={onPickFolder}>
-          <FolderIcon aria-hidden="true" />
-          <T context="attach menu item, opens a folder picker">Folder…</T>
-        </MenuItem>
+        {onPickFolder ? (
+          <MenuItem onClick={onPickFolder}>
+            <FolderIcon aria-hidden="true" />
+            <T context="attach menu item, opens a folder picker">Folder…</T>
+          </MenuItem>
+        ) : null}
+        {onAddSecret ? (
+          <MenuItem onClick={onAddSecret}>
+            <KeyRoundIcon aria-hidden="true" />
+            <T context="attach menu item, opens a dialog to add an API key or password to the message">
+              Secret…
+            </T>
+          </MenuItem>
+        ) : null}
       </MenuPopup>
     </Menu>
   );

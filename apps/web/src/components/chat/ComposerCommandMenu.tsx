@@ -4,20 +4,23 @@ import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
 } from "@t3tools/client-runtime/providerSkills";
-import {
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type ProjectEntry,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type PullRequestContextMetadata,
-  type ScopedThreadRef,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestContextMetadata } from "@t3tools/contracts/composerContext";
+import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProjectEntry } from "@t3tools/contracts/project";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import { MessagesSquareIcon } from "~/classicIcons";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { observeResize } from "~/lib/observeResize";
@@ -99,6 +102,7 @@ export type ComposerCommandItem =
 
 export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   listId: string;
+  composerFormRef: RefObject<HTMLFormElement | null>;
   items: ComposerCommandItem[];
   resolvedTheme: "light" | "dark";
   isLoading: boolean;
@@ -107,6 +111,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   activeItemId: string | null;
   onHighlightedItemChange: (itemId: string | null) => void;
   onSelect: (item: ComposerCommandItem) => void;
+  onDismiss: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -137,6 +142,23 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
       el?.scrollIntoView({ block: "nearest" });
     }
   }, [props.activeItemId]);
+
+  const onOutsidePointerDown = useEffectEvent((event: PointerEvent) => {
+    const path = event.composedPath();
+    const list = listRef.current;
+    const composerForm = props.composerFormRef.current;
+    if ((list && path.includes(list)) || (composerForm && path.includes(composerForm))) return;
+    props.onDismiss();
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dismisses the picker on a pointer down outside it and the composer
+  useEffect(() => {
+    const doc = listRef.current?.ownerDocument;
+    if (!doc) return;
+    const onPointerDown = (event: PointerEvent) => onOutsidePointerDown(event);
+    doc.addEventListener("pointerdown", onPointerDown, { capture: true });
+    return () => doc.removeEventListener("pointerdown", onPointerDown, { capture: true });
+  }, []);
 
   return (
     <Command
@@ -324,7 +346,11 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       ) : (
         <>
           {label}
-          <span ref={descriptionRef} data-composer-picker-description="">
+          <span
+            ref={descriptionRef}
+            dir={props.item.type === "path" ? "ltr" : "auto"}
+            data-composer-picker-description=""
+          >
             {props.item.description}
           </span>
         </>

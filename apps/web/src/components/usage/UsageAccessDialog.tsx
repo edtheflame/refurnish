@@ -1,4 +1,7 @@
-import { type ProviderUsageAccess, withProviderUsageAccess } from "@t3tools/contracts";
+import {
+  type ProviderUsageAccess,
+  withProviderUsageAccess,
+} from "@t3tools/contracts/providerInstance";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 export type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
 import {

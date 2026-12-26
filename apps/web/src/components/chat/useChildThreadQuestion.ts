@@ -1,11 +1,8 @@
+import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type {
-  EnvironmentId,
-  RuntimeRequestId,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useRef, useState, type RefObject } from "react";
 import type { DraftId } from "../../composerDraftStore";
 import type { PendingUserInput } from "../../session-logic";
@@ -64,6 +61,7 @@ export function useChildThreadQuestion(input: {
     environmentId: child?.environmentId ?? input.environmentId,
     activeThreadId: child?.id ?? null,
     serverProjection: projection,
+    pendingRequests: projection === null ? null : derivePendingThreadRequests(projection),
     // Its answer field takes text and voice here; files are attached in the child.
     supportsQuestionAttachments: false,
     composerDraftTarget: childRef ?? input.fallbackDraftTarget,

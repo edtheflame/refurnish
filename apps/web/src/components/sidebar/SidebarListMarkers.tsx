@@ -170,14 +170,14 @@ export function SidebarSectionHeader(props: {
       )}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
+        data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
         // A mark names its own state, so the content names the button.
         aria-label={props.mark ? undefined : `${props.label} ${props.count}`}
-        onClick={props.toggle.onToggle}
-        expanded={props.toggle.expanded}
+        onClick={props.count > 0 ? props.toggle.onToggle : undefined}
+        expanded={props.count > 0 ? props.toggle.expanded : undefined}
         variant="plain"
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf}-shelf-toggle`}
+        data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
       >
         {props.label}
         <span className="ms-1.5 text-inbox-detail font-normal tabular-nums opacity-80">

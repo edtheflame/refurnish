@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { ProviderDriverKind, ServerProvider } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { mSource, msg } from "gt-react";
 import { BotIcon, type LucideIcon } from "~/classicIcons";
 import type { MessageResolver } from "../../i18n/messages";
@@ -79,7 +80,7 @@ export function ThreadRelationshipIcon({
     : undefined;
   const showInstanceBadge = entry !== undefined && shouldShowInstanceBadge(entry, providerEntries);
   return (
-    <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
+    <span className="relative inline-flex h-4 min-w-4 shrink-0 items-center justify-center">
       {driver ? (
         <ProviderInstanceIcon
           driverKind={driver}
@@ -98,7 +99,7 @@ export function ThreadRelationshipIcon({
       {status === undefined ? null : (
         <span
           className={cn(
-            "absolute -right-1 size-2 rounded-full border-2 border-card",
+            "absolute left-3 size-2 rounded-full border-2 border-card",
             anyInstanceBadge ? "-top-1" : "-bottom-1",
             status === "running" ||
               status === "in_progress" ||
@@ -115,7 +116,7 @@ export function ThreadRelationshipIcon({
         />
       )}
       {badge ? (
-        <span className="absolute -right-1.5 -bottom-1.5 flex size-3.5 items-center justify-center rounded-full bg-card text-muted-foreground">
+        <span className="absolute left-2 -bottom-1.5 flex size-3.5 items-center justify-center rounded-full bg-card text-muted-foreground">
           {badge}
         </span>
       ) : null}
