@@ -369,6 +369,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           context: visible.context ? (
             <ThreadDetailsContext
               usage={props.usage.contextWindow}
+              stats={props.usage.tokenStats}
               onCompact={props.onCompactContext}
               compactUnavailableReason={props.compactUnavailableReason}
             />

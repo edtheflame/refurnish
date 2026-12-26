@@ -15,10 +15,12 @@ import {
   ChevronDownIcon,
   CalendarIcon,
   ClockIcon,
+  DatabaseIcon,
   GaugeIcon,
   Minimize2Icon,
   RotateCcwIcon,
   TrendingUpIcon,
+  ZapIcon,
   type LucideIcon,
 } from "~/classicIcons";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
@@ -55,6 +57,7 @@ import {
   resolveThreadHttpQuotas,
   type UsageTone,
 } from "./ThreadDetailsUsage.logic";
+import type { TokenStatsView } from "./tokenStats";
 
 const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
 const isLegacyCollapsed = Schema.is(LegacyCollapsedLimitGroups);
@@ -75,6 +78,7 @@ export interface ThreadDetailsUsageInput {
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly tokenStats?: TokenStatsView;
 }
 
 export type { UsageTone };
@@ -355,10 +359,12 @@ function UsageAccessRow({
 /** Context fills as tokens are used. Compact follows the composer's real provider command. */
 export function ThreadDetailsContext({
   usage,
+  stats,
   onCompact,
   compactUnavailableReason,
 }: {
   readonly usage: ContextWindowSnapshot | null;
+  readonly stats?: TokenStatsView | undefined;
   readonly onCompact?: (() => void) | undefined;
   /** Why compacting cannot start now; the button stays hoverable to say so. */
   readonly compactUnavailableReason?: string | null | undefined;
@@ -403,6 +409,7 @@ export function ThreadDetailsContext({
             sideOffset={16}
           >{gt`The provider has not reported context usage.`}</TooltipPopup>
         </Tooltip>
+        <TokenStatsRows stats={stats} />
       </ThreadDetailsSection>
     );
   }
@@ -567,7 +574,47 @@ export function ThreadDetailsContext({
           </div>
         </CollapsiblePanel>
       </Collapsible>
+      <TokenStatsRows stats={stats} />
     </ThreadDetailsSection>
+  );
+}
+
+/** Output speed and prompt cache rate, for the providers that report them. */
+function TokenStatsRows({ stats }: { readonly stats: TokenStatsView | undefined }) {
+  const gt = useGT();
+  const speed = stats?.tokensPerSecond ?? null;
+  const cache = stats?.cacheHitPercent ?? null;
+  return (
+    <>
+      {speed !== null ? (
+        <UsageRow
+          icon={ZapIcon}
+          label={gt({ context: "model output speed row label" })`Speed`}
+          fill={null}
+          tone={null}
+          value={gt`${{ speed: Math.round(speed) }} tok/s`}
+          tooltip={
+            <span className="text-foreground">
+              {gt`Output tokens per second over the last 5 model responses`}
+            </span>
+          }
+        />
+      ) : null}
+      {cache !== null ? (
+        <UsageRow
+          icon={DatabaseIcon}
+          label={gt({ context: "prompt cache hit rate row label" })`Cache`}
+          fill={null}
+          tone={null}
+          value={`${Math.round(cache)}%`}
+          tooltip={
+            <span className="text-foreground">
+              {gt`Share of the latest request's input read from the prompt cache`}
+            </span>
+          }
+        />
+      ) : null}
+    </>
   );
 }
 

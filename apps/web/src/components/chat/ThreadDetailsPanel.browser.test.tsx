@@ -13,6 +13,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
+import type { ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -271,6 +272,7 @@ function Panel({
   forceNewWorktree = false,
   onMachines = false,
   withScripts = false,
+  usage,
 }: {
   fixture: ReturnType<typeof setup>;
   draftId?: DraftId;
@@ -282,6 +284,7 @@ function Panel({
   forceNewWorktree?: boolean;
   onMachines?: boolean;
   withScripts?: boolean;
+  usage?: Partial<ComponentProps<typeof ThreadDetailsPanel>["usage"]>;
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
@@ -344,6 +347,7 @@ function Panel({
           providers: [],
           sources: [],
           contextWindow: null,
+          ...usage,
         }}
         taskList={null}
       />
@@ -419,6 +423,27 @@ it("names the Changes row's line counts in words for screen readers", async () =
 
   const changes = page.getByRole("button", { name: /^Changes/ });
   await expect.element(changes).toHaveAccessibleName(/84 additions, 2 deletions/);
+});
+
+it("shows speed and cache rate under Context, and only what the provider reports", async () => {
+  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  await using screen = await render(
+    <Panel
+      fixture={fixture}
+      usage={{ tokenStats: { tokensPerSecond: 100.6, cacheHitPercent: 98.7 } }}
+    />,
+  );
+  await expect.element(page.getByLabelText("Speed: 101 tok/s")).toBeVisible();
+  await expect.element(page.getByLabelText("Cache: 99%")).toBeVisible();
+
+  await screen.rerender(
+    <Panel
+      fixture={fixture}
+      usage={{ tokenStats: { tokensPerSecond: null, cacheHitPercent: 98.7 } }}
+    />,
+  );
+  await expect.element(page.getByLabelText(/^Speed/)).not.toBeInTheDocument();
+  await expect.element(page.getByLabelText("Cache: 99%")).toBeVisible();
 });
 
 it("lists a linked issue when the project root is not a repository", async () => {
