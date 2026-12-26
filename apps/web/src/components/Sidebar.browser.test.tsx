@@ -1552,7 +1552,7 @@ describe("sidebar order", () => {
     expect(screen.container.querySelector('[data-thread-item$=":snoozed"]')).toBeNull();
   });
 
-  it("ends every default row with its provider's logo, in one column", async () => {
+  it("lines up provider logos in one column per kind of row", async () => {
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
     const style = document.createElement("style");
@@ -1562,6 +1562,8 @@ describe("sidebar order", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    using _timers = fakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime("2026-06-01T00:00:00.000Z");
     const drafts = useComposerDraftStore.getState();
     stack.defer(() => useComposerDraftStore.setState(drafts, true));
     const local = project("web");
@@ -1607,6 +1609,24 @@ describe("sidebar order", () => {
             stack: null,
           },
         ],
+      }),
+      thread("settled-old", claude, {
+        settledOverride: "settled",
+        settledAt: "2026-01-01T00:00:00.000Z",
+      }),
+      thread("settled-long", codex, {
+        title: "A settled thread with a title too long for its line",
+        settledOverride: "settled",
+        settledAt: "2026-05-26T00:00:00.000Z",
+      }),
+      thread("snoozed", claude, {
+        snoozedAt: "2026-01-04T00:00:00.000Z",
+        snoozedUntil: "2026-06-03T00:00:00.000Z",
+      }),
+      thread("snoozed-long", codex, {
+        title: "A snoozed thread with a title too long for its line",
+        snoozedAt: "2026-01-04T00:00:00.000Z",
+        snoozedUntil: "2026-06-01T12:00:00.000Z",
       }),
     ];
     drafts.setPrompt(scopeThreadRef(local.environmentId, ThreadId.make("draft")), "Unsent");
@@ -1657,9 +1677,13 @@ describe("sidebar order", () => {
       </RegistryProvider>,
     );
     await expect.element(screen.getByText("switched", { exact: true })).toBeVisible();
+    await userEvent.click(screen.getByTestId("sidebar-settled-shelf-toggle"));
+    await expect.element(screen.getByText("settled-old", { exact: true })).toBeVisible();
+    await userEvent.click(screen.getByTestId("sidebar-snoozed-shelf-toggle"));
+    await expect.element(screen.getByText("snoozed", { exact: true })).toBeVisible();
     const rows = threads.map((shell) => {
       const row = screen.container.querySelector(`[data-thread-item$=":${shell.id}"]`)!;
-      const logos = [...row.querySelectorAll("[data-inbox-row-provider] svg")];
+      const logos = [...row.querySelectorAll("[data-row-provider] svg")];
       return {
         id: shell.id as string,
         logos: logos.length,
@@ -1674,9 +1698,15 @@ describe("sidebar order", () => {
       ["draft", 1],
       ["remote", 1],
       ["linked", 1],
+      ["settled-old", 1],
+      ["settled-long", 1],
+      ["snoozed", 1],
+      ["snoozed-long", 1],
     ]);
-    expect(new Set(rows.map((row) => row.right)).size).toBe(1);
-    expect(rows[0]!.right).toBeGreaterThan(0);
+    const columns = [rows.slice(0, 6), rows.slice(6, 8), rows.slice(8)].map(
+      (group) => new Set(group.map((row) => row.right)).size,
+    );
+    expect(columns).toEqual([1, 1, 1]);
   });
 
   it("closes Idle down to the open thread and remembers it", async () => {

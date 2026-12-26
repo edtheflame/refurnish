@@ -2386,7 +2386,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   {/* Always last, so the logos line up under the times. The hover card names it. */}
                   <span
                     aria-hidden
-                    data-inbox-row-provider
+                    data-row-provider
                     className={cn(
                       "pointer-events-none inline-flex shrink-0",
                       machineLabel === null &&
@@ -2427,6 +2427,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     // Outline rows show no time, so the hover controls take their own room instead of covering
     // the traits at the end of the line.
     const controlsTakeRoom = outline && "group-any-hover/sidebar-row:static";
+    // Rows with a line for traits draw the logo there when a custom layout shows it.
+    const shelfLogo =
+      variantAction !== "settle" &&
+      (sidebarRowUsesInboxStyle(props.layout) || (!multiline && shows("agents")));
     // The label only steps aside for a control that takes its place.
     const hoverControlRenders =
       variantAction === "unsnooze"
@@ -2554,13 +2558,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <T>Regenerating title</T>
               </span>
             ) : null}
+            {shelfLogo ? (
+              <span
+                aria-hidden
+                data-row-provider
+                className="pointer-events-none inline-flex shrink-0"
+              >
+                {providerIcon}
+              </span>
+            ) : null}
             {sortable?.isDragging ? (
               dragDestination
             ) : (
               <span
                 className={cn(
                   "relative ml-auto flex h-6 shrink-0 items-center justify-end",
-                  !outline && "min-w-8",
+                  // Wide enough that short wake times leave the logos in one column.
+                  !outline && (variantAction === "unsnooze" ? "min-w-10" : "min-w-8"),
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
