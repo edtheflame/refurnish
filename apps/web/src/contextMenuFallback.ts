@@ -1,8 +1,10 @@
 import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
 import { type M, mSource, msg } from "gt-react";
 
+import { watchBack } from "./components/ui/open-popups";
 import { trackSafePolygon, type SafePolygonSide } from "./lib/safePolygon";
 import { cn } from "./lib/utils";
+import { windowControlsOverlayHeight } from "./lib/windowControlsOverlay";
 import { focusedThreadPopout } from "./threadPopoutStore";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -237,7 +239,12 @@ function clampMenuPosition(
 ) {
   const rect = menu.getBoundingClientRect();
   const left = Math.min(Math.max(4, preferredLeft), Math.max(4, view.innerWidth - rect.width - 4));
-  const top = Math.min(Math.max(4, preferredTop), Math.max(4, view.innerHeight - rect.height - 4));
+  // Windows and Linux draw the window buttons over the page, whatever the menu's z-index.
+  const minTop = windowControlsOverlayHeight(view) + 4;
+  const top = Math.min(
+    Math.max(minTop, preferredTop),
+    Math.max(minTop, view.innerHeight - rect.height - 4),
+  );
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
 }
@@ -313,6 +320,7 @@ export function showContextMenuFallback<T extends string>(
         : null;
     const menuStack: HTMLDivElement[] = [];
     const submenuTriggerStack: Array<HTMLButtonElement | undefined> = [];
+    const backWatchStack: Array<() => void> = [];
     const safePolygonByLevel: Array<SubmenuSafePolygon | undefined> = [];
     let isDisposed = false;
     let canDismissFromPointer = false;
@@ -334,6 +342,7 @@ export function showContextMenuFallback<T extends string>(
         return;
       }
       isDisposed = true;
+      for (const stopWatchingBack of backWatchStack) stopWatchingBack();
       stopSafePolygonFromLevel(0);
       if (activeContextMenuDismiss === dismiss) {
         activeContextMenuDismiss = null;
@@ -401,14 +410,9 @@ export function showContextMenuFallback<T extends string>(
         case "ArrowLeft":
           if (level === 0) return;
         // Fall through to cancel this submenu only.
-        case "Escape": {
-          const parent = submenuTriggerStack[level];
-          if (parent) {
-            parent.focus({ preventScroll: true });
-            closeMenusFromLevel(level);
-          } else cleanup(null);
+        case "Escape":
+          closeMenu(level);
           break;
-        }
         case "Tab":
           // Tab closes the menu and continues from the element that opened it.
           cleanup(null);
@@ -455,8 +459,17 @@ export function showContextMenuFallback<T extends string>(
       }
       while (menuStack.length > level) {
         submenuTriggerStack.pop()?.setAttribute("aria-expanded", "false");
+        backWatchStack.pop()?.();
         menuStack.pop()?.remove();
       }
+    };
+
+    const closeMenu = (level: number) => {
+      const parent = submenuTriggerStack[level];
+      if (parent) {
+        parent.focus({ preventScroll: true });
+        closeMenusFromLevel(level);
+      } else cleanup(null);
     };
 
     const openMenu = (
@@ -490,7 +503,7 @@ export function showContextMenuFallback<T extends string>(
 
       const inner = document.createElement("div");
       inner.className =
-        "max-h-[calc(100vh-0.5rem)] min-w-0 max-w-sm overflow-y-auto overflow-x-hidden p-1";
+        "max-h-[calc(100vh-0.5rem-var(--native-titlebar-height,0px))] min-w-0 max-w-sm overflow-y-auto overflow-x-hidden p-1";
 
       for (const item of entries) {
         if (item.separatorBefore === true && inner.children.length > 0) {
@@ -521,7 +534,7 @@ export function showContextMenuFallback<T extends string>(
         button.setAttribute("role", "menuitem");
         button.setAttribute("aria-disabled", String(isDisabled));
         button.className = cn(
-          "flex min-h-(--control-height) w-full cursor-pointer select-none items-center gap-2 rounded-(--control-radius) px-2 py-1 text-left text-body text-foreground outline-none aria-expanded:bg-fill-hover data-highlighted:bg-fill-hover",
+          "flex min-h-(--control-height) w-full cursor-pointer select-none items-center gap-2 rounded-(--control-radius) px-2 py-1 text-left text-body text-foreground outline-none aria-expanded:bg-fill-hover data-highlighted:bg-fill-hover forced-colors:focus:outline-2 forced-colors:focus:outline-solid forced-colors:focus:-outline-offset-2",
           isLeafDestructive && "text-destructive-foreground",
           isDisabled && "pointer-events-none cursor-not-allowed opacity-64",
         );
@@ -616,7 +629,10 @@ export function showContextMenuFallback<T extends string>(
               closeMenusFromLevel(level + 1);
             }
           };
-          button.addEventListener("mouseenter", () => {
+          // Not mouseenter: Chromium also sends that when a menu opens under a still pointer, and
+          // taking focus then would let Enter run an item the user never chose.
+          button.addEventListener("mousemove", () => {
+            if (isHovered && isFocused) return;
             const guard = safePolygonByLevel[level];
             if (guard) {
               if (guard.trigger === button) {
@@ -742,6 +758,7 @@ export function showContextMenuFallback<T extends string>(
       ownerDocument.body.appendChild(menu);
       menuStack[level] = menu;
       submenuTriggerStack[level] = parentTrigger;
+      backWatchStack[level] = watchBack(() => closeMenu(level));
 
       requestAnimationFrame(() => {
         if (!parentTrigger) {

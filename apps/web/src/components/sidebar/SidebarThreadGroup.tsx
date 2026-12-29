@@ -5,6 +5,7 @@ import {
   threadGroupPinnable,
   threadGroupPullRequestCount,
   threadGroups,
+  type ThreadGroupDestination,
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
   canSnooze,
@@ -55,7 +56,6 @@ import {
   resolveThreadLastVisitedAt,
   type SidebarGroupEntry,
   type SidebarSection,
-  type ThreadGroupDestination,
 } from "../Sidebar.logic";
 import {
   INBOX_ATTENTION_STATUSES,

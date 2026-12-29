@@ -8,7 +8,7 @@ import { cn } from "~/lib/utils";
 import { useDesktopUpdateState } from "~/state/desktopUpdate";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom } from "~/state/server";
-import { useServerUpdate } from "../ServerUpdateAction";
+import { ServerUpdateErrorText, useServerUpdate } from "../ServerUpdateAction";
 import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,
@@ -206,7 +206,9 @@ export function SidebarUpdateRunNotice({ run }: { readonly run: UpdateEverything
                 </span>
               </div>
               {machine.failure !== null ? (
-                <span className="break-words text-muted-foreground">{machine.failure}</span>
+                <span className="break-words text-muted-foreground">
+                  <ServerUpdateErrorText message={machine.failure} />
+                </span>
               ) : null}
             </div>
           ))}

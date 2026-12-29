@@ -244,6 +244,7 @@ export function preAggregateFileRecords(
   records: readonly UsageRecord[],
   options: PreAggregateOptions,
   toDay: (timestampMs: number) => string | null = makeDayFormatter(options.timeZone),
+  fileSessionId?: string,
 ): PreAggregatedFileRollup {
   const buckets = new Map<
     string,
@@ -310,7 +311,8 @@ export function preAggregateFileRecords(
       previous = entry;
     }
     accumulateRecord(entry.bucket, record, options.rates, options.priceOverrides);
-    if (record.sessionId.length > 0) entry.bucket.sessions.add(record.sessionId);
+    const sessionId = fileSessionId ?? record.sessionId;
+    if (sessionId.length > 0) entry.bucket.sessions.add(sessionId);
   }
   const result: PreAggregatedDayBucket[] = [];
   for (const { day, provider, model, bucket } of buckets.values()) {
@@ -505,14 +507,14 @@ export class UsageAggregator {
     }
   }
 
-  add(input: UsageRecord, sourcePath?: string): boolean {
+  add(input: UsageRecord, sourcePath?: string, sessionId = input.sessionId): boolean {
     if (!keepsUsageRecord(this.#options.modelFilter, input)) return false;
     const record = this.#mapModel(input);
     if (record.dedupeKey !== null) {
       const held = this.#seen.get(record.dedupeKey);
       if (held !== undefined) {
         if (held.bucket !== null) {
-          held.ranByT3 ||= this.#ranByT3(record.sessionId);
+          held.ranByT3 ||= this.#ranByT3(sessionId);
           held.record =
             record.provider === "grok"
               ? smallestGrokCopy(held.record, record)
@@ -523,17 +525,13 @@ export class UsageAggregator {
     }
 
     const bucket = this.#placeInWindow(record, sourcePath ?? "");
-    if (record.dedupeKey !== null)
-      this.#seen.set(record.dedupeKey, {
-        record,
-        bucket,
-        ranByT3: this.#ranByT3(record.sessionId),
-      });
+    if (record.dedupeKey !== null) {
+      this.#seen.set(record.dedupeKey, { record, bucket, ranByT3: this.#ranByT3(sessionId) });
+    }
     if (bucket === null) return false;
     // Keyed usage is counted in finish(), once all its copies are merged.
-    if (record.dedupeKey === null)
-      this.#accumulate(bucket, record, this.#ranByT3(record.sessionId));
-    if (record.sessionId.length > 0) bucket.sessions.add(record.sessionId);
+    if (record.dedupeKey === null) this.#accumulate(bucket, record, this.#ranByT3(sessionId));
+    if (sessionId.length > 0) bucket.sessions.add(sessionId);
     return true;
   }
 

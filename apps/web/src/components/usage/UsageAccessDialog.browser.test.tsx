@@ -44,7 +44,8 @@ import {
   mergeAnsweredUsage,
   type EnvironmentUsageStatus,
 } from "@t3tools/client-runtime/state/usage-selection";
-import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
+import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
+import { UsageAccessQuestion } from "./UsageAccessDialog";
 import { UsageMeters } from "./UsageMeters";
 import { UsageSpend } from "./UsageSpend";
 import type { SpendMetric } from "./UsageSpendChart";
