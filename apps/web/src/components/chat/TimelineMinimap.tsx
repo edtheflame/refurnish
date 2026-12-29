@@ -9,8 +9,11 @@ import {
 } from "react";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "~/classicIcons";
-import { isElectron } from "~/env";
-import { setMinimapAudioActive, useMinimapAudioSync } from "./minimapAudioSync";
+import {
+  canSyncMinimapAudio,
+  setMinimapAudioActive,
+  useMinimapAudioSync,
+} from "./minimapAudioSync";
 import { Button } from "../ui/button";
 import {
   resolveTimelineMinimapHasPersistentGutter,
@@ -287,7 +290,7 @@ export function TimelineMinimap({
             {hasPersistentGutter && railHeight > 0 ? (
               <span
                 aria-hidden="true"
-                ref={isElectron && sync ? observeSyncedWave : observeMinimapWave}
+                ref={canSyncMinimapAudio && sync ? observeSyncedWave : observeMinimapWave}
                 className="minimap-wave pointer-events-none absolute -inset-y-px right-0 left-[min(0.5rem,33.333%)] max-w-3 overflow-hidden"
                 style={{ maskSize: `100% ${railHeight / (markCount - 1)}px` }}
               />

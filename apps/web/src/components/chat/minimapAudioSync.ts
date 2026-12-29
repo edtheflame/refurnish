@@ -1,10 +1,16 @@
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
+import { isElectron } from "~/env";
 import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
 import { toastManager } from "../ui/toast";
 
 // System output can include private calls. Permission belongs to this device only.
 const key = "t3code.minimapSystemAudio";
+
+/** On Linux, asking for system audio opens the Wayland screen-share picker on every window focus. */
+export const canSyncMinimapAudio =
+  isElectron && window.desktopBridge?.getClientPlatform() !== "linux";
+
 export function useMinimapAudioSync() {
   return useLocalStorage(key, false, Schema.Boolean);
 }
