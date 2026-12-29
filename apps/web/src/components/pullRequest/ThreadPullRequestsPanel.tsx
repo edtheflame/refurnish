@@ -84,7 +84,11 @@ import {
   pullRequestChecksStatePresentation,
 } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
-import { linkedPullRequestRowDetails, pullRequestQuickActions } from "./pullRequestList.logic";
+import {
+  linkedPullRequestRowDetails,
+  pullRequestQuickActions,
+  pullRequestRepositoryName,
+} from "./pullRequestList.logic";
 import { PullRequestSpeedActions, PullRequestSpeedModeContext } from "./PullRequestSpeedActions";
 
 import { changeRequestTermKind } from "./changeRequestTerm";
@@ -171,6 +175,7 @@ function LinkRowImpl({
     restoreDetail: true,
   });
   const status = summary ?? snapshot;
+  const repository = pullRequestRepositoryName(link);
   const isDraft = status?.isDraft ?? snapshot?.isDraft ?? false;
   const open = status === null || status.state === "open";
   const { checksState, reviewDecision, additions, deletions, author, updatedAt } =
@@ -269,7 +274,7 @@ function LinkRowImpl({
               }
               label={
                 <span className="flex flex-col gap-0.5">
-                  <span>{link.repository}</span>
+                  <span>{repository}</span>
                   <span>{resolve(SOURCE_LABELS[link.source])}</span>
                   <span>
                     <T context="followed by a relative time such as 5m ago or just now">
@@ -282,11 +287,11 @@ function LinkRowImpl({
                 </span>
               }
             >
-              {showRepository ? null : <span className="sr-only">{`${link.repository} `}</span>}
+              {showRepository ? null : <span className="sr-only">{`${repository} `}</span>}
               {`#${link.number}`}
             </SharedTooltipTrigger>
           }
-          title={status?.title ?? link.repository}
+          title={status?.title ?? repository}
           signals={
             open ? (
               <>
@@ -365,20 +370,16 @@ function LinkRowImpl({
                   {showRepository ? (
                     <SharedTooltipTrigger
                       render={<span className="flex min-w-0 max-w-32 font-mono" />}
-                      label={link.repository}
+                      label={repository}
                     >
-                      <MiddleTruncate
-                        value={link.repository}
-                        showTitle={false}
-                        variant="cap-aligned"
-                      />
+                      <MiddleTruncate value={repository} showTitle={false} variant="cap-aligned" />
                     </SharedTooltipTrigger>
                   ) : null}
                   <PullRequestRowBranches head={status.headBranch} base={status.baseBranch} />
                 </>
               ) : (
                 <span className="truncate font-mono">
-                  {link.host}/{link.repository}
+                  {link.host}/{repository}
                 </span>
               )}
             </>

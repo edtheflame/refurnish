@@ -29,6 +29,7 @@ import {
   applyPullRequestOverrides,
   settlePullRequestOverrides,
   pullRequestNeed,
+  pullRequestRepositoryName,
   shapePullRequestGroups,
 } from "./pullRequestList.logic";
 import { pullRequestSurfaceId } from "~/rightPanelStore";
@@ -688,5 +689,19 @@ describe("the list's groups: what needs you, then the rest by role", () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]!.label).toBe("");
     expect(groups[0]!.entries.map((row) => row.number)).toEqual([2, 4, 1, 3, 5]);
+  });
+});
+
+describe("pullRequestRepositoryName", () => {
+  it("takes the capitalization from the pull request's URL", () => {
+    const name = (repository: string, url: string) =>
+      pullRequestRepositoryName({ repository, url });
+    expect(name("tayvarn/monorepo", "https://github.com/Tayvarn/monorepo/pull/214")).toBe(
+      "Tayvarn/monorepo",
+    );
+    expect(name("group/sub/app", "https://gitlab.com/Group/Sub/app/-/merge_requests/1")).toBe(
+      "Group/Sub/app",
+    );
+    expect(name("owner/repo", "https://example.com/changes/1")).toBe("owner/repo");
   });
 });
