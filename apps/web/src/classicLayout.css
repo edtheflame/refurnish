@@ -149,6 +149,15 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    /* The suggestion's Tab hint sat on the baseline and stretched this line past 20px, so the
+       composer shrank on the first typed letter. */
+    & > button {
+      top: 0;
+      vertical-align: top;
+      & kbd {
+        vertical-align: top;
+      }
+    }
   }
   [data-chat-composer-footer] {
     display: contents !important;
