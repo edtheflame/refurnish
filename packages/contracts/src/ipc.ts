@@ -1232,7 +1232,8 @@ export interface DesktopBridge {
   pickProjectFavicon: (initialPath?: string) => Promise<string | null>;
   pickThemeFiles: () => Promise<readonly PickedThemeFile[] | null>;
   setTheme: (theme: DesktopTheme) => Promise<void>;
-  showContextMenu: <T extends string>(
+  /** Missing in T3 Code 0.1.19 and later, where the renderer draws every menu. */
+  showContextMenu?: <T extends string>(
     items: readonly ContextMenuItem<T>[],
     position?: { x: number; y: number },
     source?: ContextMenuSource,

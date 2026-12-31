@@ -66,8 +66,10 @@ export function createLocalApi(): AppLocalApi {
         source?: ContextMenuSource,
       ): Promise<T | null> => {
         const m = await getMessages();
-        if (window.desktopBridge && window.desktopBridge.getClientPlatform() !== "darwin") {
-          return window.desktopBridge.showContextMenu(items, position, source) as Promise<T | null>;
+        const bridge = window.desktopBridge;
+        // T3 Code 0.1.19 removed the native menu from its bridge.
+        if (bridge?.showContextMenu && bridge.getClientPlatform() !== "darwin") {
+          return bridge.showContextMenu(items, position, source);
         }
         return showContextMenuFallback(items, position, source, m);
       },
