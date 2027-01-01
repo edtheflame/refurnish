@@ -1063,6 +1063,21 @@ export function findProjectForRepository<
 
 import { UNDATED_PULL_REQUEST_UPDATED_AT } from "./pullRequestSnapshotStorage";
 
+/**
+ * The repository's name as its host writes it. Links store it in lowercase and remotes keep
+ * whatever was typed when cloning, but the pull request's URL comes from the host.
+ */
+export function pullRequestRepositoryName({
+  repository,
+  url,
+}: {
+  readonly repository: string;
+  readonly url: string;
+}): string {
+  const start = url.toLowerCase().indexOf(`/${repository.toLowerCase()}/`) + 1;
+  return start === 0 ? repository : url.slice(start, start + repository.length);
+}
+
 // The live summary wins; null in it is an explicit clear, absent falls back to the saved snapshot.
 export function linkedPullRequestRowDetails(
   summary: PullRequestSummary | null,

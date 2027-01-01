@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { HiddenThreadContext } from "./chat/backgroundThread";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
   preloadPullRequestDetailPanel,
@@ -56,6 +57,7 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  use,
   useEffect,
   useEffectEvent,
   useImperativeHandle,
@@ -1423,9 +1425,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         ]
       : []),
   ] as const;
-  const canAddSurface = addSurfaceActions.some((action) => action.available);
+  // A mounted panel behind a utility page must not claim that page’s shortcuts.
+  const visible = props.open !== false && !use(HiddenThreadContext);
+  const canAddSurface = visible && addSurfaceActions.some((action) => action.available);
 
-  if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
+  if (!canAddSurface && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
 
   // The panel is open whenever this button shows, so the label resolves the binding as open.
   const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
@@ -1460,7 +1464,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface shortcut while the panel is open and can add a surface
   useEffect(() => {
-    if (props.open === false || !canAddSurface) return;
+    if (!canAddSurface) return;
     view.document.addEventListener("keydown", onNewSurfaceKeyDown, true);
     // The browser page that forwards the action is in the main window.
     const unsubscribe =
@@ -1469,7 +1473,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       view.document.removeEventListener("keydown", onNewSurfaceKeyDown, true);
       unsubscribe?.();
     };
-  }, [props.open, canAddSurface, view]);
+  }, [canAddSurface, view]);
 
   const handleAddSurfaceMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const action = surfaceShortcutActionForKey(addSurfaceActions, event.nativeEvent);
@@ -1813,7 +1817,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   );
                 })}
               </SortableTabList>
-              {props.open !== false && canAddSurface ? (
+              {canAddSurface ? (
                 <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
                   <SharedTooltipTrigger
                     render={
@@ -1979,7 +1983,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       <div className="relative flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
-            open={props.open ?? true}
+            open={visible}
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}
             browserProfiles={browserProfiles}

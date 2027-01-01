@@ -149,6 +149,15 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    /* The suggestion's Tab hint sat on the baseline and stretched this line past 20px, so the
+       composer shrank on the first typed letter. */
+    & > button {
+      top: 0;
+      vertical-align: top;
+      & kbd {
+        vertical-align: top;
+      }
+    }
   }
   [data-chat-composer-footer] {
     display: contents !important;
@@ -649,8 +658,9 @@
   }
   [data-composer-shortcut~="composer.workspace"] {
     flex: none;
-    width: 26px;
-    min-width: 26px;
+    width: 24px;
+    min-width: 24px;
+    margin-inline-start: 1px;
     padding: 0;
     justify-content: center;
     gap: 0;
@@ -685,7 +695,8 @@
 /* A sent message locks the workspace; its icon stays where the draft's control had it. */
 [data-slot="composer-context-strip"][data-workspace-summary]
   [data-slot="popover-trigger"][data-composer-context-control] {
-  width: 26px;
+  width: 24px;
+  margin-inline-start: 1px;
   padding: 0;
   justify-content: center;
 }
@@ -696,11 +707,11 @@
   )
   [data-slot="combobox-trigger"]:has(> [data-branch-glyph]) {
   margin-inline-start: -4px;
-  padding-inline-start: 2px;
+  padding-inline: 5px;
   /* The pull left narrows the wrapper the trigger's max-width is a percentage of, which cut
      "main" to "m…"; give those 4px back. */
   max-width: calc(100% + 4px);
-  & > [data-branch-glyph] {
+  & > [data-branch-glyph=""] {
     display: none;
   }
 }

@@ -357,6 +357,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-code: var(--code-background);
   --color-foreground: var(--contrast-foreground);
   --color-background: var(--background);
+  /* text-background sits on a solid fill, so it must stay visible when a theme clears --background. */
+  --text-color-background: var(--app-theme-canvas, var(--background));
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
   --color-message-action: var(--message-action);

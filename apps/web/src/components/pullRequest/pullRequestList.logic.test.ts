@@ -31,6 +31,7 @@ import {
   applyPullRequestOverrides,
   settlePullRequestOverrides,
   pullRequestNeed,
+  pullRequestRepositoryName,
   shapePullRequestGroups,
   isPullRequestSearchShortcut,
 } from "./pullRequestList.logic";
@@ -828,5 +829,19 @@ describe("isPullRequestSearchShortcut", () => {
     ],
   ] as const)("%s", (_, event, expected) => {
     expect(isPullRequestSearchShortcut(event)).toBe(expected);
+  });
+});
+
+describe("pullRequestRepositoryName", () => {
+  it("takes the capitalization from the pull request's URL", () => {
+    const name = (repository: string, url: string) =>
+      pullRequestRepositoryName({ repository, url });
+    expect(name("tayvarn/monorepo", "https://github.com/Tayvarn/monorepo/pull/214")).toBe(
+      "Tayvarn/monorepo",
+    );
+    expect(name("group/sub/app", "https://gitlab.com/Group/Sub/app/-/merge_requests/1")).toBe(
+      "Group/Sub/app",
+    );
+    expect(name("owner/repo", "https://example.com/changes/1")).toBe("owner/repo");
   });
 });

@@ -137,14 +137,14 @@ const commitVcsRefsRefresh = Effect.fn("CachedVcsRefsState.commitRefresh")(funct
  */
 export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChanges")(function* (
   input: VcsListRefsInput,
-  expectedRevision?: number,
   registry?: AtomRegistry.AtomRegistry,
-  persistedCacheReadable = true,
 ) {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   const cache = yield* Persistence.EnvironmentCacheStore;
   const environmentId = supervisor.target.environmentId;
   const useCache = canUseVcsRefsCache(input);
+  const stateAtom = vcsRefsCacheStateAtom({ environmentId });
+  const persistedCacheReadable = registry?.get(stateAtom).persistedCacheReadable ?? true;
   const cached =
     useCache && persistedCacheReadable
       ? yield* cache.loadVcsRefs(environmentId, input.cwd).pipe(
@@ -160,7 +160,7 @@ export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChange
           ),
         )
       : Option.none<VcsListRefsResult>();
-  const refresh = Effect.fn("CachedVcsRefsState.refresh")(function* () {
+  const refresh = Effect.fn("CachedVcsRefsState.refresh")(function* (expectedRevision?: number) {
     const revisionAtom = serverRefsRevisionAtom(
       `${environmentId.length}:${environmentId}${input.cwd}`,
     );
@@ -185,7 +185,7 @@ export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChange
     );
     if (expectedRevision === undefined || registry === undefined) {
       if (useCache) yield* persist;
-      return Option.some(refs);
+      return refs;
     }
     const committed = yield* commitVcsRefsRefresh(registry, cache, {
       environmentId,
@@ -195,8 +195,25 @@ export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChange
       persist: useCache,
     });
     if (committed && bypassServerSnapshot) registry.set(revisionAtom, expectedRevision);
-    return committed ? Option.some(refs) : Option.none<VcsListRefsResult>();
+    return refs;
   });
+  // Any ref change in the environment moves the revision. Restarting a load each time would keep a
+  // busy machine from ever listing a branch, so a load always finishes and one more follows it.
+  const refreshOnEachRevision = (registry: AtomRegistry.AtomRegistry) => {
+    let loadedRevision: number | undefined;
+    return Stream.fromEffectRepeat(
+      Effect.gen(function* () {
+        yield* AtomRegistry.toStream(registry, stateAtom).pipe(
+          Stream.filter((state) => state.revision !== loadedRevision),
+          Stream.runHead,
+        );
+        const { revision } = registry.get(stateAtom);
+        const refs = yield* refresh(revision);
+        loadedRevision = revision;
+        return refs;
+      }),
+    );
+  };
 
   const cachedRefs = Stream.fromEffect(Effect.succeed(cached)).pipe(
     Stream.filterMap((refs) =>
@@ -212,28 +229,22 @@ export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChange
     Stream.switchMap((session) =>
       session === null
         ? Stream.empty
-        : Stream.fromEffect(
-            refresh().pipe(
-              // Session removal can precede switchMap cancelling this refresh.
-              Effect.catchTags({ EnvironmentRpcUnavailableError: () => Effect.never }),
-              Effect.tapError((error) =>
-                Effect.logWarning("Could not refresh Git refs.").pipe(
-                  Effect.annotateLogs({
-                    environmentId,
-                    cwd: input.cwd,
-                    ...safeErrorLogAttributes(error),
-                  }),
-                ),
+        : (registry === undefined
+            ? Stream.fromEffect(refresh())
+            : refreshOnEachRevision(registry)
+          ).pipe(
+            // Session removal can precede switchMap cancelling this refresh.
+            Stream.catchTags({ EnvironmentRpcUnavailableError: () => Stream.never }),
+            Stream.tapError((error) =>
+              Effect.logWarning("Could not refresh Git refs.").pipe(
+                Effect.annotateLogs({
+                  environmentId,
+                  cwd: input.cwd,
+                  ...safeErrorLogAttributes(error),
+                }),
               ),
             ),
-          ).pipe(
             Stream.retry(VCS_REFS_RETRY_SCHEDULE),
-            Stream.filterMap((refs) =>
-              Option.match(refs, {
-                onNone: () => Result.failVoid,
-                onSome: Result.succeed,
-              }),
-            ),
           ),
     ),
   );
@@ -241,23 +252,13 @@ export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChange
   return Stream.concat(cachedRefs, refreshedRefs);
 });
 
-function cachedVcsRefsChanges(
-  environmentId: EnvironmentId,
-  input: VcsListRefsInput,
-  expectedRevision: number,
-  persistedCacheReadable: boolean,
-) {
+function cachedVcsRefsChanges(environmentId: EnvironmentId, input: VcsListRefsInput) {
   return followStreamInEnvironment(
     environmentId,
     Stream.unwrap(
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
-        return yield* makeCachedVcsRefsChanges(
-          input,
-          expectedRevision,
-          registry,
-          persistedCacheReadable,
-        );
+        return yield* makeCachedVcsRefsChanges(input, registry);
       }),
     ),
   );
@@ -299,15 +300,7 @@ export function createVcsEnvironmentAtoms<R, E>(
   const listRefsFamily = Atom.family((key: string) => {
     const [environmentId, input] = JSON.parse(key) as [EnvironmentId, VcsListRefsInput];
     return runtime
-      .atom((get) => {
-        const state = get(vcsRefsCacheStateAtom({ environmentId }));
-        return cachedVcsRefsChanges(
-          environmentId,
-          input,
-          state.revision,
-          state.persistedCacheReadable,
-        );
-      })
+      .atom(cachedVcsRefsChanges(environmentId, input))
       .pipe(
         Atom.setIdleTTL(VCS_REFS_IDLE_TTL_MS),
         Atom.withLabel(`environment-data:vcs:list-refs:${key}`),

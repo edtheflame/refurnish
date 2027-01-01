@@ -8,6 +8,7 @@ import {
   useDeferredValue,
   useLayoutEffect,
   useRef,
+  useState,
   type ComponentType,
   type KeyboardEvent,
   type ReactNode,
@@ -197,16 +198,24 @@ export function SettingsList({
 }) {
   const gt = useGT();
   const resultsRef = useRef<HTMLDivElement>(null);
-  const searching = query.trim().length > 0;
+  // Text an input method is still composing. Its partial syllables are not a search yet.
+  const [composingText, setComposingText] = useState<string | null>(null);
+  const text = composingText ?? query;
+  // Typing stays responsive while the pages behind the results mount. Deferred here, above the
+  // results, so the first letter waits too, while coming back to a search shows it at once.
+  const deferredQuery = useDeferredValue(query);
+  const searching = deferredQuery.trim().length > 0;
+
   const openPage = useOpenSettingsPage();
-  const handleQueryChange = (value: string) => {
-    if (isHiddenSettingsPhrase(value)) {
+  const changeQuery = (next: string) => {
+    setComposingText(null);
+    if (isHiddenSettingsPhrase(next)) {
       void updateClientSettings({ hiddenSettingsUnlocked: true });
       onQueryChange("");
       openPage({ to: "/settings/labs", hash: "hidden-settings" });
       return;
     }
-    onQueryChange(value);
+    onQueryChange(next);
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -214,7 +223,7 @@ export function SettingsList({
     if (event.key === "Escape" && query) {
       event.preventDefault();
       event.stopPropagation();
-      onQueryChange("");
+      changeQuery("");
       return;
     }
     // The results are controls, not options: move into them.
@@ -235,8 +244,13 @@ export function SettingsList({
           <input
             ref={searchInputRef}
             type="text"
-            value={query}
-            onChange={(event) => handleQueryChange(event.currentTarget.value)}
+            value={text}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              if ((event.nativeEvent as InputEvent).isComposing) setComposingText(next);
+              else changeQuery(next);
+            }}
+            onCompositionEnd={(event) => changeQuery(event.currentTarget.value)}
             onKeyDown={handleSearchKeyDown}
             placeholder={gt`Search`}
             aria-label={gt`Search settings`}
@@ -244,14 +258,14 @@ export function SettingsList({
             autoComplete="off"
             spellCheck={false}
           />
-          {searching ? (
+          {text.trim().length > 0 ? (
             <Button
               type="button"
               size="icon-micro"
               variant="ghost-muted"
               aria-label={gt`Clear settings search`}
               onClick={() => {
-                onQueryChange("");
+                changeQuery("");
                 searchInputRef.current?.focus();
               }}
             >
@@ -268,7 +282,7 @@ export function SettingsList({
       >
         <div className="mx-auto flex w-full max-w-2xl flex-col px-4 pt-2 pb-12">
           {searching ? (
-            <SettingsSearchResults query={query} resultsRef={resultsRef} />
+            <SettingsSearchResults query={deferredQuery} resultsRef={resultsRef} />
           ) : (
             <SettingsHome currentPage={currentPage} />
           )}
@@ -436,9 +450,7 @@ function SettingsSearchResults({
 }) {
   const gt = useGT();
   const m = useMessages();
-  // Typing stays responsive while the pages behind the results mount.
-  const deferredQuery = useDeferredValue(query);
-  const results = searchSettings(deferredQuery, useAvailableSettingsSearchItems(), m);
+  const results = searchSettings(query, useAvailableSettingsSearchItems(), m);
   const openPage = useOpenSettingsPage();
   const groups: { path: SettingsPath; items: SettingsSearchItem[] }[] = [];
   for (const item of results) {
@@ -520,8 +532,8 @@ function PageRows({
       const [id = "", targetId = ""] = entry.split(":");
       return { id, anchors: [id, targetId].filter(Boolean) };
     });
+    const mount = root.querySelector("[data-settings-list-page]");
     const write = () => {
-      const mount = root.querySelector("[data-settings-list-page]");
       // Until the page renders, its rows are not missing, only loading.
       const loaded = !hasPage || mount?.querySelector("[data-settings-page-scroll]") != null;
       const shown: string[] = [];
@@ -553,9 +565,11 @@ function PageRows({
       if (style.textContent !== text) style.textContent = text;
     };
     write();
-    // Rows mount after their data loads and move when the scope changes.
+    if (!mount) return;
+    // Rows mount after their data loads and move when the scope changes. Only the page is
+    // watched: the style element sits beside it, so writing the filter does not run this again.
     const observer = new MutationObserver(write);
-    observer.observe(root, {
+    observer.observe(mount, {
       childList: true,
       subtree: true,
       attributes: true,

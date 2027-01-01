@@ -798,12 +798,12 @@ export function BranchToolbarBranchSelector({
     ref,
     () => ({
       open: () => {
-        if (isInitialBranchesLoadPending || isBranchActionPending || isBranchMenuOpen) return;
+        if (isBranchActionPending || isBranchMenuOpen) return;
         closeOpenPopups();
         handleOpenChange(true);
       },
     }),
-    [handleOpenChange, isBranchActionPending, isBranchMenuOpen, isInitialBranchesLoadPending],
+    [handleOpenChange, isBranchActionPending, isBranchMenuOpen],
   );
 
   const triggerLabel = resolveBranchTriggerLabel(
@@ -1077,27 +1077,30 @@ export function BranchToolbarBranchSelector({
                 )
               }
               className="min-w-0 max-w-full active:scale-100"
-              disabled={isInitialBranchesLoadPending || isBranchActionPending}
+              disabled={isBranchActionPending}
               // NVDA browse mode re-reads a combobox when its attributes change, not when its text does.
               aria-label={
                 triggerLabel === "" ? gt`Branch` : gt`Branch: ${{ branch: triggerLabel }}`
               }
             >
               <GitBranchIcon
-                data-branch-glyph
+                // Stands in for the name in the composer until the branch is known.
+                data-branch-glyph={triggerLabel === "" ? "pending" : ""}
                 className={cn(
                   "size-3 shrink-0",
                   displayMode === "panel" && THREAD_DETAILS_PANEL_ICON_CLASS,
                 )}
               />
-              <ComposerContextLabel displayMode={displayMode}>
-                <MiddleTruncate
-                  value={triggerLabel}
-                  variant="cap-aligned"
-                  className="w-full"
-                  aria-hidden
-                />
-              </ComposerContextLabel>
+              {triggerLabel === "" && displayMode === "toolbar" ? null : (
+                <ComposerContextLabel displayMode={displayMode}>
+                  <MiddleTruncate
+                    value={triggerLabel}
+                    variant="cap-aligned"
+                    className="w-full"
+                    aria-hidden
+                  />
+                </ComposerContextLabel>
+              )}
             </ComboboxTrigger>
           </span>
           {panelActions}
