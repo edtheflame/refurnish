@@ -25,9 +25,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Kbd } from "../ui/kbd";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { isEditableFocused } from "~/lib/editableFocus";
-import { useOwnerWindow } from "~/lib/ownerWindow";
+import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { isInSideChatPane } from "~/lib/sideChatPane";
 import { ComposerBanner } from "./ComposerBanner";
+import { ESCAPE_LAYER_SELECTOR } from "./composerFocusRedirect";
 import ChatMarkdown from "../ChatMarkdown";
 import { ComposerDictationLevel } from "./ComposerSpeechButton";
 import { ComposerAttachInput } from "./ComposerAttachmentStrip";
@@ -56,6 +57,8 @@ interface PendingUserInputPanelProps {
       }
     | undefined;
   pillCollapsed?: boolean;
+  /** Shown as a side chat or workflow thread, whose number keys belong to the main thread. */
+  embedded?: boolean;
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -70,6 +73,7 @@ interface PendingUserInputPanelProps {
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
+  embedded = false,
   pendingUserInputs,
   cwd,
   threadRef,
@@ -90,6 +94,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   return (
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
+      embedded={embedded}
       prompt={activePrompt}
       answerField={answerField}
       pillCollapsed={pillCollapsed}
@@ -107,6 +112,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
 });
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
+  embedded,
   prompt,
   cwd,
   threadRef,
@@ -121,6 +127,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   pillCollapsed,
 }: {
   answerField?: PendingUserInputPanelProps["answerField"];
+  embedded: boolean;
   prompt: PendingUserInput;
   pillCollapsed?: boolean | undefined;
   cwd: string | undefined;
@@ -178,9 +185,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         autoAdvanceTimerRef.current = null;
       }
     };
-    if (disabled || activeQuestion?.id === undefined) clearAutoAdvance();
+    if (responseDisabled || activeQuestion?.id === undefined) clearAutoAdvance();
     return clearAutoAdvance;
-  }, [activeQuestion?.id, disabled]);
+  }, [activeQuestion?.id, responseDisabled]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- typing replaces the picked option, so it stops that option's auto-advance timer
   useEffect(() => {
@@ -252,9 +259,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         if (isEditableFocused(target)) return;
         if (
-          target instanceof HTMLElement &&
+          isElementOfAnyWindow(target) &&
           target.closest(
-            '[role="dialog"], [aria-modal="true"], [role="menu"], [role="combobox"], [data-slot$="popup"]',
+            '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="combobox"], [data-slot$="popup"]',
           )
         ) {
           return;
@@ -266,6 +273,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       if (optionIndex >= activeQuestion.options.length) return;
       const option = activeQuestion.options[optionIndex];
       if (!option) return;
+      if (ownerDocument.querySelector(ESCAPE_LAYER_SELECTOR) !== null) return;
       event.preventDefault();
       if (event.repeat) return;
       selectOptionFromShortcut(activeQuestion.id, option.value ?? option.label);
@@ -329,7 +337,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 cwd={cwd}
                 threadRef={threadRef}
                 lineBreaks
-                className={cn(promptClass, "pe-2 pt-0.5 max-sm:pt-1")}
+                // A long question scrolls on its own, so its answers stay in view.
+                className={cn(
+                  promptClass,
+                  "max-h-[min(12rem,20dvh)] overflow-y-auto pe-2 pt-0.5 max-sm:pt-1",
+                )}
               />
             )}
             {pillCollapsed !== undefined ? (
@@ -454,7 +466,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         </span>
                       ) : null}
                     </span>
-                    {index < shortcutOptionCount ? (
+                    {index < shortcutOptionCount && !embedded ? (
                       <span
                         dir="ltr"
                         className="flex h-5 min-w-7 shrink-0 items-center justify-end tabular-nums @max-[320px]:hidden pointer-coarse:hidden"
@@ -644,7 +656,7 @@ function OptionRadio({ checked }: { checked: boolean }) {
 
 function isComposerEditorElement(target: EventTarget | null): boolean {
   return (
-    target instanceof Element &&
+    isElementOfAnyWindow(target) &&
     !isInSideChatPane(target) &&
     target.closest('[data-testid="composer-editor"]') !== null
   );

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { isHiddenSettingsPhrase } from "@t3tools/client-runtime/hidden-settings";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages, part, plural } from "gt-react";
 import {
@@ -42,6 +43,7 @@ import {
   XIcon,
 } from "~/classicIcons";
 
+import { updateClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
 import { Button } from "../ui/button";
@@ -196,6 +198,16 @@ export function SettingsList({
   const gt = useGT();
   const resultsRef = useRef<HTMLDivElement>(null);
   const searching = query.trim().length > 0;
+  const openPage = useOpenSettingsPage();
+  const handleQueryChange = (value: string) => {
+    if (isHiddenSettingsPhrase(value)) {
+      void updateClientSettings({ hiddenSettingsUnlocked: true });
+      onQueryChange("");
+      openPage({ to: "/settings/labs", hash: "hidden-settings" });
+      return;
+    }
+    onQueryChange(value);
+  };
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -224,7 +236,7 @@ export function SettingsList({
             ref={searchInputRef}
             type="text"
             value={query}
-            onChange={(event) => onQueryChange(event.currentTarget.value)}
+            onChange={(event) => handleQueryChange(event.currentTarget.value)}
             onKeyDown={handleSearchKeyDown}
             placeholder={gt`Search`}
             aria-label={gt`Search settings`}

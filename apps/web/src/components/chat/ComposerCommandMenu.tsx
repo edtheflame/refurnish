@@ -11,8 +11,10 @@ import type { ProjectEntry } from "@t3tools/contracts/project";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import { MessagesSquareIcon } from "~/classicIcons";
+import { LegendList } from "@legendapp/list/react";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import {
+  type ComponentProps,
   memo,
   useEffect,
   useEffectEvent,
@@ -21,6 +23,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { useStore } from "zustand";
 
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { observeResize } from "~/lib/observeResize";
@@ -29,6 +32,11 @@ import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import {
+  type ComposerMenuHighlight,
+  resolveComposerMenuActiveItemId,
+  useComposerMenuActiveItemId,
+} from "./composerMenuHighlight";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 import "./ComposerCommandMenu.css";
 
@@ -98,7 +106,11 @@ export type ComposerCommandItem =
       acpRegistryIconUrl: string | undefined;
       label: string;
       description: string;
+      modelSearchText: string;
     };
+
+// Mounting every row only gets slow well past this; below it, plain rows cost less than a list.
+const MAX_PLAIN_ROWS = 50;
 
 export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   listId: string;
@@ -108,40 +120,39 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   isLoading: boolean;
   triggerKind: ComposerTriggerKind | null;
   emptyStateText?: string;
-  activeItemId: string | null;
-  onHighlightedItemChange: (itemId: string | null) => void;
+  highlight: ComposerMenuHighlight;
+  searchKey: string | null;
   onSelect: (item: ComposerCommandItem) => void;
   onDismiss: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { highlight, searchKey } = props;
+  const activeItemId = useComposerMenuActiveItemId(highlight, props.items, searchKey);
   const listRef = useRef<HTMLDivElement>(null);
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const pointerHighlightedItemIdRef = useRef<string | null>(null);
   const keyboardHighlightRef = useRef(false);
 
-  const { onHighlightedItemChange } = props;
+  const setHighlightedItem = (itemId: string | null) =>
+    highlight.setState({ highlightedItemId: itemId, highlightedSearchKey: searchKey });
   const onPointerHighlight = (itemId: string) => {
     pointerHighlightedItemIdRef.current = itemId;
-    onHighlightedItemChange(itemId);
+    setHighlightedItem(itemId);
   };
   // A keyboard highlight that opens to two lines must stay in view; a hovered row never scrolls.
   const onActiveRowExpand = (row: HTMLElement) => {
-    if (keyboardHighlightRef.current) row.scrollIntoView({ block: "nearest" });
+    // A row can grow before `onRowHighlighted` runs, so a hover still waiting in the ref counts too.
+    if (pointerHighlightedItemIdRef.current === null && keyboardHighlightRef.current)
+      row.scrollIntoView({ block: "nearest" });
   };
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the highlighted menu item's DOM node into view
-  useLayoutEffect(() => {
+  const onRowHighlighted = (itemId: string, row: HTMLElement) => {
     const pointerHighlightedItemId = pointerHighlightedItemIdRef.current;
     pointerHighlightedItemIdRef.current = null;
-    keyboardHighlightRef.current = pointerHighlightedItemId !== props.activeItemId;
-    if (!props.activeItemId || !listRef.current) return;
-    const el = listRef.current.querySelector<HTMLElement>(
-      `[data-composer-item-id="${CSS.escape(props.activeItemId)}"]`,
-    );
-    if (keyboardHighlightRef.current) {
-      el?.scrollIntoView({ block: "nearest" });
-    }
-  }, [props.activeItemId]);
+    keyboardHighlightRef.current = pointerHighlightedItemId !== itemId;
+    if (keyboardHighlightRef.current) row.scrollIntoView({ block: "nearest" });
+  };
 
   const onOutsidePointerDown = useEffectEvent((event: PointerEvent) => {
     const path = event.composedPath();
@@ -160,18 +171,45 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
     return () => doc.removeEventListener("pointerdown", onPointerDown, { capture: true });
   }, []);
 
+  const virtualized = props.items.length > MAX_PLAIN_ROWS;
+  const pinnedIndices = () =>
+    [
+      // aria-activedescendant names the highlighted row even when it is scrolled away.
+      props.items.findIndex((item) => item.id === activeItemId),
+    ].filter((index) => index >= 0);
+  // Rows subscribe to the highlight themselves: a list row re-renders whenever this changes.
+  const renderRow = ({ item, index }: { item: ComposerCommandItem; index: number }) => (
+    <HighlightableMenuItem
+      key={item.id}
+      highlight={highlight}
+      items={props.items}
+      searchKey={searchKey}
+      index={index}
+      itemCount={props.items.length}
+      optionId={composerSuggestionOptionId(props.listId, item.id)}
+      item={item}
+      triggerKind={props.triggerKind}
+      resolvedTheme={props.resolvedTheme}
+      onActiveRowExpand={onActiveRowExpand}
+      onHighlighted={onRowHighlighted}
+      onPointerHighlight={onPointerHighlight}
+      onSelect={props.onSelect}
+    />
+  );
+
   return (
     <Command
       autoHighlight={false}
       mode="none"
+      virtualized
       onItemHighlighted={(highlightedValue, { reason }) => {
         const itemId = typeof highlightedValue === "string" ? highlightedValue : null;
-        if (reason === "pointer" && itemId !== null && itemId !== props.activeItemId) {
+        if (reason === "pointer" && itemId !== null && itemId !== activeItemId) {
           onPointerHighlight(itemId);
           return;
         }
         pointerHighlightedItemIdRef.current = null;
-        props.onHighlightedItemChange(itemId);
+        setHighlightedItem(itemId);
       }}
     >
       {/* The rows are the top of the composer card; ComposerCommandMenu.css draws the shared surface. */}
@@ -190,20 +228,30 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
             className="min-h-0"
             scrollAreaClassName="max-h-72"
           >
-            <CommandGroup>
-              {props.items.map((item) => (
-                <ComposerCommandMenuItem
-                  key={item.id}
-                  optionId={composerSuggestionOptionId(props.listId, item.id)}
-                  item={item}
-                  triggerKind={props.triggerKind}
-                  resolvedTheme={props.resolvedTheme}
-                  isActive={props.activeItemId === item.id}
-                  onActiveRowExpand={onActiveRowExpand}
-                  onPointerHighlight={onPointerHighlight}
-                  onSelect={props.onSelect}
+            <CommandGroup
+              ref={
+                virtualized
+                  ? (node) =>
+                      setScrollElement(
+                        node?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null,
+                      )
+                  : undefined
+              }
+            >
+              {virtualized ? (
+                <LegendList<ComposerCommandItem>
+                  scrollElement={scrollElement}
+                  data={props.items}
+                  keyExtractor={(item) => item.id}
+                  renderItem={renderRow}
+                  extraData={renderRow}
+                  getItemType={(item) => (item.type === "skill" ? "skill" : "other")}
+                  estimatedItemSize={28}
+                  alwaysRender={{ indices: pinnedIndices() }}
                 />
-              ))}
+              ) : (
+                props.items.map((item, index) => renderRow({ item, index }))
+              )}
             </CommandGroup>
           </CommandList>
         ) : (
@@ -228,13 +276,37 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   );
 });
 
+function HighlightableMenuItem({
+  highlight,
+  items,
+  searchKey,
+  ...row
+}: Omit<ComponentProps<typeof ComposerCommandMenuItem>, "isActive"> & {
+  highlight: ComposerMenuHighlight;
+  items: ReadonlyArray<ComposerCommandItem>;
+  searchKey: string | null;
+}) {
+  const isActive = useStore(
+    highlight,
+    (state) =>
+      // Only the picked row or the first can be active, so the others skip searching the list.
+      (row.index === 0 || state.highlightedItemId === row.item.id) &&
+      resolveComposerMenuActiveItemId({ items, currentSearchKey: searchKey, ...state }) ===
+        row.item.id,
+  );
+  return <ComposerCommandMenuItem {...row} isActive={isActive} />;
+}
+
 const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
+  index: number;
+  itemCount: number;
   optionId: string;
   item: ComposerCommandItem;
   triggerKind: ComposerTriggerKind | null;
   resolvedTheme: "light" | "dark";
   isActive: boolean;
   onActiveRowExpand: (row: HTMLElement) => void;
+  onHighlighted: (itemId: string, row: HTMLElement) => void;
   onPointerHighlight: (itemId: string) => void;
   onSelect: (item: ComposerCommandItem) => void;
 }) {
@@ -246,17 +318,21 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   const pullRequestPresentation =
     props.item.type === "pull-request" ? resolvePullRequestState(props.item.pullRequest, m) : null;
   const rowRef = useRef<HTMLDivElement>(null);
+  const onHighlighted = useEffectEvent(props.onHighlighted);
+  // The list can mount and highlight a far row in one commit, and only then measure and place it.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the highlighted row's DOM node into view
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (props.isActive && row) queueMicrotask(() => onHighlighted(props.item.id, row));
+  }, [props.isActive, props.item.id]);
   const descriptionRef = useRef<HTMLSpanElement>(null);
   const [expanded, setExpanded] = useState(false);
+  if (expanded && !props.isActive) setExpanded(false);
   const { onActiveRowExpand } = props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the one-line description so only a cut-off one opens the row to two lines
   useLayoutEffect(() => {
     const description = descriptionRef.current;
-    if (!props.isActive) {
-      setExpanded(false);
-      return;
-    }
-    if (!description) return;
+    if (!props.isActive || !description) return;
     const measure = () => {
       if (description.scrollWidth > description.clientWidth) setExpanded(true);
     };
@@ -289,6 +365,10 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     <CommandItem
       ref={rowRef}
       render={<div id={props.optionId} />}
+      index={props.index}
+      // A long list mounts only the rows near the viewport, so the browser cannot count the set itself.
+      aria-posinset={props.index + 1}
+      aria-setsize={props.itemCount}
       aria-selected={props.isActive}
       value={props.item.id}
       data-composer-item-id={props.item.id}

@@ -1,4 +1,5 @@
 import "./calmPages.css";
+import { scopedSettingsAreMixed } from "@t3tools/client-runtime/scoped-settings";
 import { SettingsGroup } from "./SettingsGroup";
 import { textDirection } from "../../textDirection";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
@@ -36,7 +37,6 @@ import {
   overrideChangesField,
   type ProjectOverrideEntry,
   type ScopedSettingsTarget,
-  scopedSettingsAreMixed,
   scopedSettingsSource,
   type SettingField,
 } from "./scopedSettings";

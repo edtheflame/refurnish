@@ -125,6 +125,8 @@ export interface ThreadActionMenuState {
   readonly isRunning: boolean;
   /** The server marks unread against the latest run's completion, so in-flight runs cannot be. */
   readonly hasCompletedRun: boolean;
+  /** False when `thread.toggleRead` would mark read or refuse, so hide its hint on Mark unread. */
+  readonly canToggleUnread?: boolean;
   readonly supports: {
     readonly settlement: boolean;
     readonly autoSettleOptOut: boolean;
@@ -256,14 +258,17 @@ export const THREAD_ACTION_SHORTCUTS: Partial<Record<ThreadActionMenuId, Keybind
   pin: "thread.pin",
   unpin: "thread.pin",
   "regenerate-title": "thread.regenerateTitle",
+  "mark-unread": "thread.toggleRead",
 };
 
 function withShortcutDetails(
   items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
   shortcutLabel: ThreadActionMenuState["shortcutLabel"],
+  canToggleUnread: boolean,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   if (!shortcutLabel) return items;
   return items.map((item) => {
+    if (item.id === "mark-unread" && !canToggleUnread) return item;
     const command = THREAD_ACTION_SHORTCUTS[item.id];
     const label = command ? shortcutLabel(command) : null;
     return label ? { ...item, detail: label } : item;
@@ -359,6 +364,13 @@ function lockForReadOnly(
       ? { ...item, disabled: true, children }
       : { ...item, children };
   });
+}
+
+function newThreadOnBranchItem(branch: string, resolve: MessageResolver) {
+  return {
+    id: "new-thread-on-branch" as const,
+    label: resolve(msg`New thread on ${{ branch }}`),
+  };
 }
 
 /** Items only the thread header lists, each beside the shared items it belongs with. */
@@ -524,6 +536,9 @@ function buildThreadMenuItems(
     ],
     [
       ...(headerOnly?.open ?? []),
+      ...(state.branch
+        ? [{ ...newThreadOnBranchItem(state.branch, resolve), icon: "message-square-plus" }]
+        : []),
       ...(state.canPopout
         ? [
             {
@@ -569,7 +584,11 @@ function buildThreadMenuItems(
       },
     ],
   ]);
-  const items = withShortcutDetails(groupedItems, state.shortcutLabel);
+  const items = withShortcutDetails(
+    groupedItems,
+    state.shortcutLabel,
+    state.canToggleUnread !== false,
+  );
   return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
 }
 
@@ -608,20 +627,9 @@ export function buildThreadActionMenuItems(
             },
           ]
         : [],
-      open: [
-        ...(state.canFind
-          ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
-          : []),
-        ...(state.branch
-          ? [
-              {
-                id: "new-thread-on-branch" as const,
-                label: resolve(msg`New thread on ${{ branch: state.branch }}`),
-                icon: "message-square-plus",
-              },
-            ]
-          : []),
-      ],
+      open: state.canFind
+        ? [{ id: "find", label: resolve(msg("Find in thread")), icon: "text-search" }]
+        : [],
       project: [
         { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
       ],

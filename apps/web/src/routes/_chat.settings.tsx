@@ -26,7 +26,9 @@ import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { useSidebarVisibility } from "../components/ui/sidebar";
 import { GeneralSettingsPanel, useSettingsRestore } from "../components/settings/SettingsPanels";
 
+import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { getCommandPaletteOpener } from "../commandPaletteStore";
+import { isLayerOpenAboveAppModal } from "../components/chat/composerFocusRedirect";
 import { isElectron } from "../env";
 import { registerCommands } from "../shortcuts/dispatcher";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
@@ -370,6 +372,7 @@ function SettingsContentLayout() {
             !event.ctrlKey &&
             !event.altKey;
           if (!isFindShortcut && !isSlashShortcut) return;
+          if (isCommandPaletteOpen() || isLayerOpenAboveAppModal()) return;
           if (!ownsKey(event)) return;
           const target = event.target;
           if (

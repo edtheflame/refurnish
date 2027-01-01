@@ -53,7 +53,7 @@ import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
 import { ThreadNow, ThreadNowDisclosure, type ThreadNowItem } from "./ThreadNow";
 import { AgentElapsed } from "./AgentElapsed";
-import type { ComposerBannerStackItem } from "./ComposerBannerStack";
+import { type ComposerBannerStackItem, useBannerEscape } from "./ComposerBannerStack";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { type ComposerVoiceStep, ComposerVoiceStepFace } from "./ComposerSpeechButton";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -283,9 +283,10 @@ function NoticeIcon({ notice }: { notice: Notice }) {
 /** A notice's own actions and its dismiss, as the pill's buttons. */
 function NoticeControls({ notice }: { notice: Notice }) {
   const gt = useGT();
+  const rootRef = useBannerEscape<HTMLSpanElement>(notice);
   if (!notice.actions && !notice.onDismiss) return null;
   return (
-    <span data-activity="controls" data-notice-actions="">
+    <span ref={rootRef} data-activity="controls" data-notice-actions="">
       {notice.actions}
       {notice.onDismiss ? (
         <Button

@@ -31,7 +31,6 @@ import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Si
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { T, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
@@ -49,7 +48,6 @@ import {
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { ThreadGroupIcon } from "../ProjectFavicon";
-import { projectIconTintClassName } from "../../projectIconColors";
 import {
   animateSidebarLayoutChanges,
   initialPinnedGroupIds,
@@ -342,7 +340,6 @@ export function SidebarThreadGroup(props: {
   /** Read when the menu opens: the projects and machines a new thread in the group can start in. */
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
-  tint: ProjectIconColor | undefined;
   /** Compact rows hang from a branching line; the default rows are only set in. */
   branches: boolean;
 }) {
@@ -435,13 +432,6 @@ export function SidebarThreadGroup(props: {
       className={cn(
         "group/thread-group relative flex shrink-0 list-none items-center",
         props.branches ? "h-9 pt-1" : "h-8",
-        props.tint &&
-          cn(
-            "isolate before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:rounded-t-md",
-            props.branches ? "before:top-1" : "before:top-0",
-            collapsed && "before:rounded-b-md",
-            projectIconTintClassName(props.tint),
-          ),
         dragging &&
           "z-20 rounded-md bg-sidebar text-sidebar-foreground shadow-sm ring-1 ring-inset ring-sidebar-foreground/15",
       )}

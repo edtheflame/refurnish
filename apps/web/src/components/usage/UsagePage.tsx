@@ -43,6 +43,7 @@ import { useUsage } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { resolveHour12 } from "../../timestampFormat";
 import { ProjectPinButton } from "../ProjectPinButton";
+import { isLayerOpenAboveAppModal } from "../chat/composerFocusRedirect";
 import { useCloseAppModal } from "../sidebar/mainAppLocation";
 import { Button } from "../ui/button";
 import {
@@ -266,6 +267,7 @@ export function UsagePage() {
     )
       return;
     const command = resolveUsageShortcut(event, keybindings);
+    if (command === null || isLayerOpenAboveAppModal()) return;
     if (command === "usage.open") {
       event.preventDefault();
       event.stopPropagation();

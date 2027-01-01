@@ -21,6 +21,7 @@ const buttonVariants = cva(
           "h-(--control-height) gap-1.5 rounded-md px-[calc(--spacing(2)-1px)] before:rounded-[calc(var(--radius-md)-1px)] [&_svg:not([class*='size-'])]:size-3.5",
         default: "h-(--control-height) px-[calc(--spacing(2.5)-1px)]",
         icon: "size-9 sm:size-8",
+        "icon-pill": "size-9 rounded-full before:rounded-full sm:size-8",
         "icon-lg": "size-10 sm:size-9",
         "icon-micro":
           "size-5 rounded-sm p-0 before:rounded-[calc(var(--radius-sm)-1px)] [&_svg:not([class*='size-'])]:size-3",
