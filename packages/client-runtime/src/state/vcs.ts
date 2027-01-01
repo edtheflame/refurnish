@@ -8,6 +8,7 @@ import type {
 } from "@t3tools/contracts/git";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerConfig } from "@t3tools/contracts/server";
+import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -16,6 +17,7 @@ import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
@@ -30,6 +32,7 @@ import {
   subscribe,
   subscribeVcsBranch,
   refreshVcsBranch,
+  type EnvironmentRpcFailure,
   type EnvironmentRpcInput,
 } from "../rpc/client.ts";
 import { type AtomCommand, followStreamInEnvironment, runAtomCommand } from "./runtime.ts";
@@ -130,6 +133,8 @@ const commitVcsRefsRefresh = Effect.fn("CachedVcsRefsState.commitRefresh")(funct
   );
 });
 
+type VcsListRefsFailure = EnvironmentRpcFailure<typeof WS_METHODS.vcsListRefs>;
+
 /**
  * Filtered or paginated lists intentionally stay live-only: treating a
  * partial result as a complete offline list would make branch selection
@@ -138,6 +143,8 @@ const commitVcsRefsRefresh = Effect.fn("CachedVcsRefsState.commitRefresh")(funct
 export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChanges")(function* (
   input: VcsListRefsInput,
   registry?: AtomRegistry.AtomRegistry,
+  onRefreshFailure?: (error: VcsListRefsFailure) => Effect.Effect<void>,
+  beforeCachedRefresh: Effect.Effect<void> = Effect.void,
 ) {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   const cache = yield* Persistence.EnvironmentCacheStore;
@@ -161,6 +168,7 @@ export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChange
         )
       : Option.none<VcsListRefsResult>();
   const refresh = Effect.fn("CachedVcsRefsState.refresh")(function* (expectedRevision?: number) {
+    if (Option.isSome(cached)) yield* beforeCachedRefresh;
     const revisionAtom = serverRefsRevisionAtom(
       `${environmentId.length}:${environmentId}${input.cwd}`,
     );
@@ -242,6 +250,7 @@ export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChange
                   cwd: input.cwd,
                   ...safeErrorLogAttributes(error),
                 }),
+                Effect.andThen(onRefreshFailure?.(error) ?? Effect.void),
               ),
             ),
             Stream.retry(VCS_REFS_RETRY_SCHEDULE),
@@ -252,13 +261,23 @@ export const makeCachedVcsRefsChanges = Effect.fn("CachedVcsRefsState.makeChange
   return Stream.concat(cachedRefs, refreshedRefs);
 });
 
-function cachedVcsRefsChanges(environmentId: EnvironmentId, input: VcsListRefsInput) {
+function cachedVcsRefsChanges(
+  environmentId: EnvironmentId,
+  input: VcsListRefsInput,
+  onRefreshFailure: ((error: VcsListRefsFailure) => Effect.Effect<void>) | undefined,
+  beforeCachedRefresh: Effect.Effect<void> | undefined,
+) {
   return followStreamInEnvironment(
     environmentId,
     Stream.unwrap(
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
-        return yield* makeCachedVcsRefsChanges(input, registry);
+        return yield* makeCachedVcsRefsChanges(
+          input,
+          registry,
+          onRefreshFailure,
+          beforeCachedRefresh,
+        );
       }),
     ),
   );
@@ -291,6 +310,10 @@ export function createVcsEnvironmentAtoms<R, E>(
     EnvironmentRegistry | Persistence.EnvironmentCacheStore | VcsStatuses.VcsStatuses | R,
     E
   >,
+  options?: {
+    /** Holds back a refresh of refs that already show from the cache. */
+    readonly beforeCachedRefresh?: Effect.Effect<void>;
+  },
 ) {
   /**
    * One flat family on purpose: families hold entries via WeakRef, so a nested
@@ -300,7 +323,23 @@ export function createVcsEnvironmentAtoms<R, E>(
   const listRefsFamily = Atom.family((key: string) => {
     const [environmentId, input] = JSON.parse(key) as [EnvironmentId, VcsListRefsInput];
     return runtime
-      .atom(cachedVcsRefsChanges(environmentId, input))
+      .atom((get) =>
+        cachedVcsRefsChanges(
+          environmentId,
+          input,
+          // Stream.retry catches typed errors forever, so surface each failure on the atom while retrying.
+          (error) =>
+            Effect.sync(() =>
+              get.setSelf(
+                AsyncResult.failureWithPrevious(Cause.fail(error), {
+                  previous:
+                    get.self<AsyncResult.AsyncResult<VcsListRefsResult, VcsListRefsFailure>>(),
+                }),
+              ),
+            ),
+          options?.beforeCachedRefresh,
+        ),
+      )
       .pipe(
         Atom.setIdleTTL(VCS_REFS_IDLE_TTL_MS),
         Atom.withLabel(`environment-data:vcs:list-refs:${key}`),

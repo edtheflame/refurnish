@@ -3,6 +3,7 @@ export {
   resolveTranscriptCommit,
   resolveTranscriptInsertionOffset,
   resolveVoiceInputState,
+  retriesKeptDictation,
   MICROPHONE_PERMISSION_ERROR,
   voiceInputBlocksSubmission,
   type VoiceDraftSnapshot,

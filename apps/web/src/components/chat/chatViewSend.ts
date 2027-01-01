@@ -306,11 +306,18 @@ export async function rewindToMessage(input: {
         const image = {
           ...attachment,
           type: "image" as const,
+          ...("source" in original && original.source ? { source: original.source } : {}),
           previewUrl: URL.createObjectURL(file),
         };
         images.push(image);
       } else {
-        const restoredFile = { ...attachment, type: "file" as const };
+        const restoredFile = {
+          ...attachment,
+          type: "file" as const,
+          ...(original?.type === "file" && "source" in original && original.source
+            ? { source: original.source }
+            : {}),
+        };
         restoredFiles.push(restoredFile);
       }
     });

@@ -39,7 +39,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
-import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
+import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { contextWindowSegments, formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
@@ -80,7 +80,7 @@ export interface ThreadDetailsUsageInput {
 export type { UsageTone };
 
 function openUsageLimits() {
-  saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" });
+  saveUsagePagePreferences({ metric: "limits" });
 }
 
 export function ThreadDetailsUsage({

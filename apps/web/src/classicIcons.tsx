@@ -486,6 +486,14 @@ export const EraserIcon = /* @__PURE__ */ draw(
     <path d="M5.75 14.25h-1a1.5 1.5 0 0 1-1.06-.44l-2.5-2.5a1.5 1.5 0 0 1 0-2.12L8.5 1.88a1.5 1.5 0 0 1 2.12 0l4 4a1.5 1.5 0 0 1 0 2.12l-6.25 6.25M3.13 7.25l6.12 6.12M5.5 14.25h9.75" />
   </>,
 );
+export const ShipWheelIcon = /* @__PURE__ */ draw(
+  "ship-wheel",
+  <>
+    <circle cx="8" cy="8" r="5" />
+    <circle cx="8" cy="8" r="1.5" />
+    <path d="M8 1v5.5M8 9.5V15M1 8h5.5M9.5 8H15M3.05 3.05l3.89 3.89M9.06 9.06l3.89 3.89M12.95 3.05 9.06 6.94M6.94 9.06l-3.89 3.89" />
+  </>,
+);
 export const ExternalLink = /* @__PURE__ */ pierre("external-link", IconArrowUpRight);
 export const EyeIcon = /* @__PURE__ */ pierre("eye", IconEye, 0, IconEyeFill);
 export const EyeOffIcon = /* @__PURE__ */ pierre("eye-off", IconEyeSlash);

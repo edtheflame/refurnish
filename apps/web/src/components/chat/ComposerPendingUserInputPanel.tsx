@@ -15,6 +15,7 @@ import {
 import { flushSync } from "react-dom";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { type PendingUserInput } from "../../session-logic";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
@@ -70,6 +71,8 @@ interface PendingUserInputPanelProps {
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  /** False where a card around the question has a header of its own. */
+  showHeader?: boolean;
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
@@ -86,6 +89,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   onDismiss,
   answerField,
   pillCollapsed,
+  showHeader = true,
 }: PendingUserInputPanelProps) {
   if (pendingUserInputs.length === 0) return null;
   const activePrompt = pendingUserInputs[0];
@@ -97,7 +101,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       embedded={embedded}
       prompt={activePrompt}
       answerField={answerField}
-      pillCollapsed={pillCollapsed}
+      // A card with its own header folds itself, as the pill does.
+      pillCollapsed={pillCollapsed ?? (showHeader ? undefined : false)}
       cwd={cwd}
       threadRef={threadRef}
       disabled={disabled}
@@ -107,6 +112,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       onToggleOption={onToggleOption}
       onAdvance={onAdvance}
       onDismiss={onDismiss}
+      showHeader={showHeader}
     />
   );
 });
@@ -125,6 +131,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onDismiss,
   answerField,
   pillCollapsed,
+  showHeader,
 }: {
   answerField?: PendingUserInputPanelProps["answerField"];
   embedded: boolean;
@@ -139,6 +146,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  showHeader: boolean;
 }) {
   const gt = useGT();
   // Message-mode requests remain answerable after their provider turn ends.
@@ -197,7 +205,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   }, [progress.customAnswer]);
 
   // The panel's own window: a thread pop-out has its own keys and focus.
-  const ownerDocument = useOwnerWindow().document;
+  const ownerWindow = useOwnerWindow();
+  const ownerDocument = ownerWindow.document;
 
   const handleOptionSelection = (questionId: string, optionValue: string) => {
     if (responseDisabled) return;
@@ -273,14 +282,18 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       if (optionIndex >= activeQuestion.options.length) return;
       const option = activeQuestion.options[optionIndex];
       if (!option) return;
-      if (ownerDocument.querySelector(ESCAPE_LAYER_SELECTOR) !== null) return;
+      if (
+        isCommandPaletteOpen(ownerWindow) ||
+        ownerDocument.querySelector(ESCAPE_LAYER_SELECTOR) !== null
+      )
+        return;
       event.preventDefault();
       if (event.repeat) return;
       selectOptionFromShortcut(activeQuestion.id, option.value ?? option.label);
     };
     ownerDocument.addEventListener("keydown", handler);
     return () => ownerDocument.removeEventListener("keydown", handler);
-  }, [activeQuestion, shortcutOptionCount, ownerDocument, answerField]);
+  }, [activeQuestion, shortcutOptionCount, ownerDocument, ownerWindow, answerField]);
 
   if (!activeQuestion) {
     return null;
@@ -355,7 +368,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     {activeQuestion.question}
                   </span>
                 )}
-                {prompt.questions.length > 1 && (
+                {showHeader && prompt.questions.length > 1 && (
                   <ComposerBanner.Count dir="ltr">
                     {questionIndex + 1}/{prompt.questions.length}
                   </ComposerBanner.Count>

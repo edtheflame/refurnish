@@ -20,6 +20,7 @@ import {
   resolveUserMessageDelivery,
   resolveUserMessagePresentation,
   splitUserMessageFileQuotes,
+  withLiteralBareMarkers,
 } from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
 import { SideThreadsOpenContext } from "../../hooks/useSideThreadTrigger";
@@ -100,6 +101,7 @@ import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import {
+  CaptainTimelineContext,
   MESSAGE_HEADING_LEVEL,
   MessageAuthorHeading,
   OwnerMessageAuthorContext,
@@ -586,7 +588,8 @@ function AutomationMessageRow({
   const promptLink = promptLinkFor(text);
   // Find reads the DOM, so a folded prompt stays mounted but hidden while find is open.
   const bodyMounted = expanded || ctx.findActive;
-  const delivery = userMessageDelivery(row);
+  const isCaptain = use(CaptainTimelineContext);
+  const delivery = userMessageDelivery(row, isCaptain);
 
   return (
     <div className="group flex flex-col items-end gap-1" data-user-message-attribution="automation">
@@ -619,7 +622,9 @@ function AutomationMessageRow({
             <div
               ref={revealRef}
               hidden={!expanded}
-              className={cn("px-3 pb-3", !ctx.findActive && "max-h-96 overflow-auto")}
+              aria-keyshortcuts="Space Shift+Space"
+              className="max-h-96 overflow-auto px-3 pb-3"
+              data-thread-find-scroll=""
               data-thread-find-text="true"
             >
               <UserMessageBody text={text} skills={ctx.skills} markdownCwd={ctx.markdownCwd} />
@@ -1218,7 +1223,8 @@ function UserTimelineRow({
 
   // Keep actions reachable on touch. On desktop, grouped bubbles share the gutter.
   const floatActions = row.groupedWithNext === true && !coarsePointer;
-  const delivery = userMessageDelivery(row);
+  const isCaptain = use(CaptainTimelineContext);
+  const delivery = userMessageDelivery(row, isCaptain);
   // An expanded fold spans the row, so its dots move into the header.
   const pendingInHeader = delivery && folded && expanded;
   const messageActions = (
@@ -1374,10 +1380,9 @@ function UserTimelineRow({
               ref={folded ? revealFoldRef : undefined}
               hidden={folded && !expanded}
               dir={markdownProseDirection(resolvedContext.text)}
-              className={cn(
-                folded && "px-3 pb-3",
-                folded && !ctx.findActive && "max-h-96 overflow-auto",
-              )}
+              aria-keyshortcuts={folded ? "Space Shift+Space" : undefined}
+              className={cn(folded && "max-h-96 overflow-auto px-3 pb-3")}
+              data-thread-find-scroll={folded ? "" : undefined}
             >
               {!mediaAboveText && mediaBlock}
               {inlineAudio.length > 0 ? (
@@ -1530,8 +1535,10 @@ function UserTimelineRow({
 const ACTIONS_REVEAL_CLASS_NAME =
   "items-center text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 has-[[aria-describedby]]:opacity-100";
 
-function userMessageDelivery(row: Extract<TimelineRow, { kind: "message" }>) {
+function userMessageDelivery(row: Extract<TimelineRow, { kind: "message" }>, isCaptain: boolean) {
   if (!row.projectedItem && row.message.sending) return "sending";
+  // A captain takes every message at once, so how one reached it is not worth a mark.
+  if (isCaptain) return null;
   if (
     (row.message.inputIntent === "steer" ||
       row.message.inputIntent === "promoted_queued_to_steer") &&
@@ -1766,7 +1773,7 @@ const UserMessageBody = memo(function UserMessageBody(props: {
   };
   return (
     <ChatMarkdown
-      text={text}
+      text={withLiteralBareMarkers(text)}
       cwd={props.markdownCwd}
       threadRef={ctx.threadRef ?? undefined}
       skills={props.skills}

@@ -151,9 +151,8 @@ export function UsagePage() {
   );
 
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
-    const next = { ...preferences, ...patch };
-    setPreferences(next);
-    saveUsagePagePreferences(next);
+    setPreferences((current) => ({ ...current, ...patch }));
+    saveUsagePagePreferences(patch);
   };
   // The chart's measure is remembered with the period. Older saves hold "limits", which charts cost.
   const spendMetric = preferences.metric === "tokens" ? "tokens" : "cost";

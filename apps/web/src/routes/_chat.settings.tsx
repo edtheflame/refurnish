@@ -470,9 +470,11 @@ function SettingsContentLayout() {
                   />
                 ) : null}
               </SettingsSlot>
+              {/* Switches render a `position: fixed` input. Uncontained, it escapes the masked scroller
+                  and Chromium 136 and older paint the mask itself, a black pane. */}
               <div
                 key={`${contentScopeKey}:${restoreSignal}`}
-                className="min-h-0 flex flex-1 flex-col"
+                className="contain-layout min-h-0 flex flex-1 flex-col"
               >
                 <SettingsScopeBoundary pathname={isList ? "/settings/general" : pathname}>
                   {isList ? <GeneralSettingsPanel /> : <Outlet />}
