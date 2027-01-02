@@ -1,4 +1,7 @@
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import {
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
+  type AssistantCitation,
+} from "@t3tools/contracts/assistantCitations";
 import { T, useGT, Var } from "gt-react";
 import { use, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -166,6 +169,11 @@ export function AssistantCitationCommentEditor({
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape") {
           event.preventDefault();
+          if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+            return;
+          }
+          if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+            return;
           if (confirmingDiscard) keepEditing();
           else if (speech.state.phase !== "idle") speech.cancel();
           else if (!confirmDiscard()) onEscape();
@@ -205,6 +213,7 @@ export function AssistantCitationCommentEditor({
                 event.keyCode !== 229
               ) {
                 event.preventDefault();
+                if (event.repeat) return;
                 submit(event.metaKey || event.ctrlKey);
               }
             }}

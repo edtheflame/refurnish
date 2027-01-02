@@ -1,4 +1,5 @@
-import type { PullRequestListEntry, PullRequestSummary, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PullRequestListEntry, PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import { textDirection } from "~/textDirection";
 import {
   ArrowLeftIcon,
@@ -40,7 +41,7 @@ import {
   pullRequestStateSentence,
   resolvePullRequestState,
 } from "./pullRequestPresentation";
-import { pullRequestNeed } from "./pullRequestList.logic";
+import { pullRequestNeed, pullRequestRepositoryName } from "./pullRequestList.logic";
 import { resolveFilterOptions } from "./pullRequestListOptions";
 
 import { changeRequestTermKind } from "./changeRequestTerm";
@@ -167,7 +168,9 @@ export function PullRequestDetailGhost({
             ) : null}
             {seed ? (
               <>
-                <span className="min-w-0 truncate font-medium">{seed.repository}</span>
+                <span className="min-w-0 truncate font-medium">
+                  {pullRequestRepositoryName(seed)}
+                </span>
                 <InlineButton
                   onClick={(event) => void openLink(seed.url, { event }).catch(console.error)}
                   onAuxClick={(event) => {

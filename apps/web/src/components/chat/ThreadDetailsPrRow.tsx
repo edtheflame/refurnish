@@ -9,7 +9,8 @@ import { preloadPullRequestDetailPanel } from "./rightPanelSurfacePreload";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId, PullRequestRef } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import {
   ArrowUpRightIcon,
   EyeIcon,
@@ -18,7 +19,7 @@ import {
   GitBranchIcon,
   TriangleAlertIcon,
 } from "~/classicIcons";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
@@ -41,9 +42,9 @@ import {
   describePullRequestChecks,
   isPullRequestConflicting,
   resolvePullRequestMergeMethod,
-  allowedPullRequestMergeMethods,
   resolveThreadPanelPullRequestAction,
 } from "../pullRequest/pullRequestDetail.logic";
+import { allowedPullRequestMergeMethods } from "@t3tools/client-runtime/pull-request-actions";
 import { PullRequestChecksPopover } from "../pullRequest/PullRequestChecksPopover";
 import {
   pullRequestChecksState,
@@ -170,12 +171,15 @@ export function ThreadDetailsPrRow({
     checks: detail?.checks ?? [],
   });
 
-  const [armedMergeHead, setArmedMergeHead] = useState<string>();
-  const { actionPending, pendingAction, perform } = usePullRequestActionRunner({
+  const [confirmation, setConfirmation] = useState<{
+    key: string;
+    headSha: string | undefined;
+  } | null>(null);
+  const { actionKey, actionPending, pendingAction, perform } = usePullRequestActionRunner({
     environmentId,
     reference,
     // The row shows no diff, so a merge lands the head it had when the confirmation opened.
-    headSha: armedMergeHead ?? detail?.headSha,
+    headSha: confirmation?.headSha ?? detail?.headSha,
     terminology,
     onSuccess: () => {
       checksQuery.refresh();
@@ -190,20 +194,26 @@ export function ThreadDetailsPrRow({
     environmentId,
     (project?.id as ProjectId | undefined) ?? null,
   );
-  const [confirmingMerge, setConfirmingMerge] = useState(false);
 
   const rowAction =
     pendingAction === "ready" || pendingAction === "merge"
       ? pendingAction
       : resolveThreadPanelPullRequestAction(detail);
-  if (confirmingMerge && rowAction !== "merge") {
-    setConfirmingMerge(false);
+  const mergeBlockedReason =
+    rowAction === "merge" && detail?.unresolvedThreadsBlockMerge
+      ? gt`Resolve all threads before merging`
+      : null;
+  if (
+    confirmation &&
+    (confirmation.key !== actionKey || rowAction !== "merge" || mergeBlockedReason !== null)
+  ) {
+    setConfirmation(null);
   }
   const conflicting = isPullRequestConflicting(detail);
   const checksState = detail === null ? "none" : classifyPullRequestChecks(detail.checks);
   const checksRollup = detail === null ? null : pullRequestChecksState(detail.checks);
   const selectedMergeMethod = resolvePullRequestMergeMethod(
-    allowedPullRequestMergeMethods(detail),
+    detail ? allowedPullRequestMergeMethods(detail) : [],
     null,
     resolveProjectDefaultMergeMethod(),
     lastSelectedMergeMethod,
@@ -366,7 +376,7 @@ export function ThreadDetailsPrRow({
                 </div>
                 <div className="flex min-w-0 items-center gap-2">
                   <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
-                  <div className="min-w-0 truncate text-foreground/75">
+                  <div dir="ltr" className="min-w-0 truncate text-foreground/75">
                     {detail.baseBranch} ← {detail.headBranch}
                   </div>
                 </div>
@@ -510,8 +520,8 @@ export function ThreadDetailsPrRow({
                   },
                 )})`,
                 onClick: () => {
-                  setArmedMergeHead(detail?.headSha);
-                  setConfirmingMerge(true);
+                  if (actionKey !== null)
+                    setConfirmation({ key: actionKey, headSha: detail?.headSha });
                 },
               }
             : null;
@@ -628,10 +638,12 @@ export function ThreadDetailsPrRow({
                     tone={trailingAction.destructive ? "destructive" : "primary"}
                     className={showChecks ? undefined : "h-6"}
                     disabled={actionPending || handoff !== null}
-                    onClick={trailingAction.onClick}
+                    aria-disabled={mergeBlockedReason !== null || undefined}
+                    aria-description={mergeBlockedReason ?? undefined}
+                    onClick={mergeBlockedReason === null ? trailingAction.onClick : undefined}
                   />
                 }
-                label={trailingAction.tooltip}
+                label={mergeBlockedReason ?? trailingAction.tooltip}
               >
                 {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
                 {trailingAction.suffix}
@@ -649,7 +661,13 @@ export function ThreadDetailsPrRow({
         openRow(label, "row")
       )}
       {rowAction === "merge" ? (
-        <AlertDialog open={confirmingMerge} onOpenChange={(open) => setConfirmingMerge(open)}>
+        <AlertDialog
+          key={actionKey}
+          open={confirmation !== null}
+          onOpenChange={(open) => {
+            if (!open) setConfirmation(null);
+          }}
+        >
           <AlertDialogPopup>
             <AlertDialogHeader>
               <AlertDialogTitle>
@@ -683,7 +701,7 @@ export function ThreadDetailsPrRow({
                 size="sm"
                 disabled={actionPending}
                 onClick={() => {
-                  setConfirmingMerge(false);
+                  setConfirmation(null);
                   void perform("merge", selectedMergeMethod);
                 }}
               >

@@ -3,6 +3,7 @@ export {
   resolveTranscriptCommit,
   resolveTranscriptInsertionOffset,
   resolveVoiceInputState,
+  retriesKeptDictation,
   MICROPHONE_PERMISSION_ERROR,
   voiceInputBlocksSubmission,
   type VoiceDraftSnapshot,
@@ -41,6 +42,16 @@ export {
   updateEnvironmentSpeechAcceleration,
   updateEnvironmentSpeechModelUnloadTimeout,
 } from "./environment.ts";
+export {
+  activeAudioChoice,
+  AudioChoice,
+  AudioDestination,
+  AudioGrant,
+  pendingAudioGrant,
+  VOICE_AUDIO_GRANT_STORAGE_KEY,
+  voiceAudioGrantSavedKey,
+  voiceDestinationDisconnected,
+} from "./destination.ts";
 export { openSpeechStream } from "./stream.ts";
 export {
   VoiceTranscriptionError,
@@ -57,9 +68,12 @@ export {
   downloadSpeechSynthesisModel,
   getSpeechSynthesisModels,
   getSpeechSynthesisTimings,
+  isSpeechModelBusyError,
+  speechModelDownloadErrorDetail,
   speakSpeechMath,
   linkSpeechSynthesisModels,
   prepareSpeechSynthesis,
   removeSpeechSynthesisModel,
   startSpeechSynthesis,
+  stopSpeechSynthesis,
 } from "./environment.ts";

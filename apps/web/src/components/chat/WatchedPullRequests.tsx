@@ -1,15 +1,12 @@
 import { pullRequestAuthorPriority } from "@t3tools/client-runtime/thread-pull-requests";
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  EnvironmentId,
-  PullRequestSummary,
-  OrchestrationV2PendingBackgroundTask,
-  PullRequestRef,
-  ScopedThreadRef,
-  ThreadPullRequestLink,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts/orchestrationV2";
+import type { PullRequestSummary, PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { pullRequestWatchTaskId } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages, plural, part } from "gt-react";
 import { useState, type MouseEvent } from "react";
 
@@ -22,7 +19,10 @@ import {
   sharedPullRequestSummaryAtom,
 } from "~/state/pullRequests";
 import { PullRequestChecksPopover } from "../pullRequest/PullRequestChecksPopover";
-import { linkedPullRequestRowDetails } from "../pullRequest/pullRequestList.logic";
+import {
+  linkedPullRequestRowDetails,
+  pullRequestRepositoryName,
+} from "../pullRequest/pullRequestList.logic";
 import {
   PullRequestDiffStat,
   resolvePullRequestState,
@@ -87,7 +87,8 @@ function WatchedPullRequest({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const title = pr.title ?? `${link.repository} #${link.number}`;
+  const repository = pullRequestRepositoryName(link);
+  const title = pr.title ?? `${repository} #${link.number}`;
   const state = resolvePullRequestState(pr, m);
   const checksState = pr.state === "open" ? pr.checksState : null;
   const review = pr.reviewDecision ? reviewDecisionPresentation(pr.reviewDecision) : null;
@@ -106,7 +107,7 @@ function WatchedPullRequest({
           <div className="grid max-w-80 gap-1 text-left text-xs wrap-anywhere whitespace-normal">
             <span className="font-medium">{title}</span>
             <span className="text-muted-foreground">
-              {link.repository} #{link.number}
+              {repository} #{link.number}
               {pr.title ? ` · ${state.label}` : null}
             </span>
             {pr.baseBranch && pr.headBranch ? (
@@ -139,7 +140,7 @@ function WatchedPullRequest({
             </span>
             {showRepository && pr.title ? (
               <span className="max-w-1/3 shrink-0 truncate text-xs font-normal text-muted-foreground">
-                {link.repository}
+                {repository}
               </span>
             ) : null}
           </span>
@@ -177,7 +178,7 @@ export function WatchedPullRequests({
 }: {
   threadRef: ScopedThreadRef;
   tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const gt = useGT();
   const [expanded, setExpanded] = useState(true);
@@ -251,7 +252,7 @@ export function WatchedPullRequests({
             pr={pr}
             showRepository={showRepository}
             onOpen={(event) => {
-              if (openLink(event, link.url)) onClose();
+              if (openLink(event, link.url)) onClose?.();
             }}
           />
         );

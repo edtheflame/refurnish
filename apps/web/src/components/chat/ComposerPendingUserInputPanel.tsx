@@ -1,5 +1,6 @@
-import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
-import { markdownProseDirection, textDirection } from "~/textDirection";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { markdownFieldsDirection, markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
 import {
   type ReactNode,
@@ -14,6 +15,7 @@ import {
 import { flushSync } from "react-dom";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { type PendingUserInput } from "../../session-logic";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
@@ -24,9 +26,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Kbd } from "../ui/kbd";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { isEditableFocused } from "~/lib/editableFocus";
-import { useOwnerWindow } from "~/lib/ownerWindow";
+import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { isInSideChatPane } from "~/lib/sideChatPane";
 import { ComposerBanner } from "./ComposerBanner";
+import { ESCAPE_LAYER_SELECTOR } from "./composerFocusRedirect";
 import ChatMarkdown from "../ChatMarkdown";
 import { ComposerDictationLevel } from "./ComposerSpeechButton";
 import { ComposerAttachInput } from "./ComposerAttachmentStrip";
@@ -55,6 +58,8 @@ interface PendingUserInputPanelProps {
       }
     | undefined;
   pillCollapsed?: boolean;
+  /** Shown as a side chat or workflow thread, whose number keys belong to the main thread. */
+  embedded?: boolean;
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -66,9 +71,12 @@ interface PendingUserInputPanelProps {
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  /** False where a card around the question has a header of its own. */
+  showHeader?: boolean;
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
+  embedded = false,
   pendingUserInputs,
   cwd,
   threadRef,
@@ -81,6 +89,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   onDismiss,
   answerField,
   pillCollapsed,
+  showHeader = true,
 }: PendingUserInputPanelProps) {
   if (pendingUserInputs.length === 0) return null;
   const activePrompt = pendingUserInputs[0];
@@ -89,9 +98,11 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   return (
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
+      embedded={embedded}
       prompt={activePrompt}
       answerField={answerField}
-      pillCollapsed={pillCollapsed}
+      // A card with its own header folds itself, as the pill does.
+      pillCollapsed={pillCollapsed ?? (showHeader ? undefined : false)}
       cwd={cwd}
       threadRef={threadRef}
       disabled={disabled}
@@ -101,11 +112,13 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       onToggleOption={onToggleOption}
       onAdvance={onAdvance}
       onDismiss={onDismiss}
+      showHeader={showHeader}
     />
   );
 });
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
+  embedded,
   prompt,
   cwd,
   threadRef,
@@ -118,8 +131,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onDismiss,
   answerField,
   pillCollapsed,
+  showHeader,
 }: {
   answerField?: PendingUserInputPanelProps["answerField"];
+  embedded: boolean;
   prompt: PendingUserInput;
   pillCollapsed?: boolean | undefined;
   cwd: string | undefined;
@@ -131,6 +146,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  showHeader: boolean;
 }) {
   const gt = useGT();
   // Message-mode requests remain answerable after their provider turn ends.
@@ -177,12 +193,20 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         autoAdvanceTimerRef.current = null;
       }
     };
-    if (disabled || activeQuestion?.id === undefined) clearAutoAdvance();
+    if (responseDisabled || activeQuestion?.id === undefined) clearAutoAdvance();
     return clearAutoAdvance;
-  }, [activeQuestion?.id, disabled]);
+  }, [activeQuestion?.id, responseDisabled]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- typing replaces the picked option, so it stops that option's auto-advance timer
+  useEffect(() => {
+    if (progress.customAnswer.length === 0 || autoAdvanceTimerRef.current === null) return;
+    window.clearTimeout(autoAdvanceTimerRef.current);
+    autoAdvanceTimerRef.current = null;
+  }, [progress.customAnswer]);
 
   // The panel's own window: a thread pop-out has its own keys and focus.
-  const ownerDocument = useOwnerWindow().document;
+  const ownerWindow = useOwnerWindow();
+  const ownerDocument = ownerWindow.document;
 
   const handleOptionSelection = (questionId: string, optionValue: string) => {
     if (responseDisabled) return;
@@ -244,9 +268,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         if (isEditableFocused(target)) return;
         if (
-          target instanceof HTMLElement &&
+          isElementOfAnyWindow(target) &&
           target.closest(
-            '[role="dialog"], [aria-modal="true"], [role="menu"], [role="combobox"], [data-slot$="popup"]',
+            '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="combobox"], [data-slot$="popup"]',
           )
         ) {
           return;
@@ -258,26 +282,29 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       if (optionIndex >= activeQuestion.options.length) return;
       const option = activeQuestion.options[optionIndex];
       if (!option) return;
+      if (
+        isCommandPaletteOpen(ownerWindow) ||
+        ownerDocument.querySelector(ESCAPE_LAYER_SELECTOR) !== null
+      )
+        return;
       event.preventDefault();
       if (event.repeat) return;
       selectOptionFromShortcut(activeQuestion.id, option.value ?? option.label);
     };
     ownerDocument.addEventListener("keydown", handler);
     return () => ownerDocument.removeEventListener("keydown", handler);
-  }, [activeQuestion, shortcutOptionCount, ownerDocument, answerField]);
+  }, [activeQuestion, shortcutOptionCount, ownerDocument, ownerWindow, answerField]);
 
   if (!activeQuestion) {
     return null;
   }
 
-  const promptDirection = markdownProseDirection(
-    prompt.questions
-      .flatMap((question) => [
-        question.header,
-        question.question,
-        ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
-      ])
-      .join(" "),
+  const promptDirection = markdownFieldsDirection(
+    prompt.questions.flatMap((question) => [
+      question.header,
+      question.question,
+      ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
+    ]),
   );
   // Keep long or formatted questions in the scrollable markdown renderer.
   // In particular, links must never be nested in the collapse button.
@@ -323,7 +350,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 cwd={cwd}
                 threadRef={threadRef}
                 lineBreaks
-                className={cn(promptClass, "pe-2 pt-0.5 max-sm:pt-1")}
+                // A long question scrolls on its own, so its answers stay in view.
+                className={cn(
+                  promptClass,
+                  "max-h-[min(12rem,20dvh)] overflow-y-auto pe-2 pt-0.5 max-sm:pt-1",
+                )}
               />
             )}
             {pillCollapsed !== undefined ? (
@@ -337,7 +368,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     {activeQuestion.question}
                   </span>
                 )}
-                {prompt.questions.length > 1 && (
+                {showHeader && prompt.questions.length > 1 && (
                   <ComposerBanner.Count dir="ltr">
                     {questionIndex + 1}/{prompt.questions.length}
                   </ComposerBanner.Count>
@@ -430,7 +461,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                   <>
                     <span className="pointer-events-none flex h-5 shrink-0 items-center">
                       {activeQuestion.multiSelect ? (
-                        <CheckboxMark checked={isSelected} variant="contrast" />
+                        <CheckboxMark checked={isSelected} />
                       ) : (
                         <OptionRadio checked={isSelected} />
                       )}
@@ -448,7 +479,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         </span>
                       ) : null}
                     </span>
-                    {index < shortcutOptionCount ? (
+                    {index < shortcutOptionCount && !embedded ? (
                       <span
                         dir="ltr"
                         className="flex h-5 min-w-7 shrink-0 items-center justify-end tabular-nums @max-[320px]:hidden pointer-coarse:hidden"
@@ -638,7 +669,7 @@ function OptionRadio({ checked }: { checked: boolean }) {
 
 function isComposerEditorElement(target: EventTarget | null): boolean {
   return (
-    target instanceof Element &&
+    isElementOfAnyWindow(target) &&
     !isInSideChatPane(target) &&
     target.closest('[data-testid="composer-editor"]') !== null
   );

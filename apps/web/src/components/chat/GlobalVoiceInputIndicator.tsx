@@ -147,6 +147,7 @@ function FailedVoiceIndicator(props: {
     error: props.state.error,
     errorAction: props.onRetry ? props.state.errorAction : null,
     errorCode: props.state.errorCode,
+    hasRetainedRetry: props.state.hasRetainedRetry,
     onRetry: () => props.onRetry?.(),
     onDismiss: props.onDismiss,
   });

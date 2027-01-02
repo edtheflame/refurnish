@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { AssistantCitation, ResponseContextRecord } from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import {
   assistantCitationLabel,
   serializeAssistantCitation,
@@ -11,6 +12,7 @@ import { QuoteIcon, X } from "~/classicIcons";
 import {
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -253,6 +255,7 @@ export function AssistantCitationQuote({
   const view = useOwnerWindow();
   const sourceLinkProps = useCitationSourceLinkProps(citation);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
+  const anchorName = `--citation-${useId()}`;
   const [unavailableSourceAnchor, setUnavailableSourceAnchor] =
     useState<AssistantCitationSourceAnchor | null>(null);
   const { active, sourceAnchor, focusRequest } = comment;
@@ -274,10 +277,11 @@ export function AssistantCitationQuote({
     if (!anchor) return;
     return observeAssistantCitationCommentSource({
       anchor,
+      anchorName,
       citation: citationRef.current,
       onUnavailable: onSourceUnavailable,
     });
-  }, [active, sourceAnchor, unavailableSourceAnchor, view]);
+  }, [active, anchorName, sourceAnchor, unavailableSourceAnchor, view]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves focus into the comment when the composer asks for it, as it does right after Cite
   useEffect(() => {
     const input = commentInputRef.current;

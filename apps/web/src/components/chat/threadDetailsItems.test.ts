@@ -12,9 +12,10 @@ describe("thread details items", () => {
   it.each([
     {
       legacy: true,
-      items: { usage: false, repositories: false },
+      items: { usage: false },
       usage: false,
       context: true,
+      repositories: true,
       gitActions: true,
     },
     {
@@ -22,6 +23,7 @@ describe("thread details items", () => {
       items: { usage: true, retired: false, gitActions: false },
       usage: true,
       context: true,
+      repositories: false,
       gitActions: false,
     },
   ])("shows Usage and Context by default and respects explicit overrides: %o", (row) => {
@@ -33,10 +35,12 @@ describe("thread details items", () => {
     expect(visibility.context).toBe(row.context);
     expect(visibility.servers).toBe(true);
     expect(visibility.gitActions).toBe(row.gitActions);
-    expect(visibility.repositories).toBe(false);
+    expect(visibility.branch).toBe(true);
+    expect(visibility.changes).toBe(true);
+    expect(visibility.repositories).toBe(row.repositories);
   });
 
-  it.each([{}, { gitActions: false }])(
+  it.each([{}, { gitActions: false }, { gitActions: true, repositories: false }])(
     "keeps Repositories where it was when Git actions changes: %o",
     (items) => {
       const settings = { threadDetailsItems: items, threadDetailsUsageEnabled: false };

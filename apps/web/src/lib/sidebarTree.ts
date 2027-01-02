@@ -108,6 +108,12 @@ export function installSidebarTree(root: HTMLElement) {
     const rows = visibleRows();
     const index = rows.indexOf(row);
     if (index < 0) return;
+    // On a pinned parent, activating the title opens the thread. Only the chevron folds it.
+    const disclosure = row.previousElementSibling;
+    const toggle =
+      disclosure instanceof HTMLElement && disclosure.hasAttribute("data-sidebar-toggle")
+        ? disclosure
+        : row;
     let target: HTMLElement | undefined;
     switch (event.key) {
       case "ArrowDown":
@@ -123,14 +129,14 @@ export function installSidebarTree(root: HTMLElement) {
         target = rows.at(-1);
         break;
       case "ArrowRight":
-        if (row.getAttribute("aria-expanded") === "false") row.click();
+        if (row.getAttribute("aria-expanded") === "false") toggle.click();
         else
           target = rows.find(
             (candidate) => candidate.dataset.sidebarParent === row.dataset.sidebarRow,
           );
         break;
       case "ArrowLeft":
-        if (row.getAttribute("aria-expanded") === "true") row.click();
+        if (row.getAttribute("aria-expanded") === "true") toggle.click();
         else
           target = rows.find(
             (candidate) => candidate.dataset.sidebarRow === row.dataset.sidebarParent,
@@ -153,7 +159,7 @@ export function installSidebarTree(root: HTMLElement) {
     if (document.activeElement !== row || !row.isConnected) return;
     const rect = row.getBoundingClientRect();
     // Like VS Code's list, suppress keydown and open on release. Reuse the row's
-    // selection-aware handler, including its Electron native menu route.
+    // selection-aware handler.
     row.dispatchEvent(
       // A PointerEvent, as Chromium sends, keeps button -1 (a MouseEvent clamps it to 0),
       // which contextMenuSourceOf reads as a keyboard-opened menu.

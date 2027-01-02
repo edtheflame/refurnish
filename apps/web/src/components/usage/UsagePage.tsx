@@ -1,11 +1,8 @@
 import "./UsagePane.css";
 
 import { useAtomValue } from "@effect/atom-react";
-import {
-  USAGE_CONTRACT_VERSION,
-  type EnvironmentId,
-  type UsageProviderKind,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts/usage";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import {
@@ -41,10 +38,12 @@ import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { environmentPresentations } from "../../state/presentation";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
-import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/state/usage-selection";
+import { useUsage } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { resolveHour12 } from "../../timestampFormat";
 import { ProjectPinButton } from "../ProjectPinButton";
+import { isLayerOpenAboveAppModal } from "../chat/composerFocusRedirect";
 import { useCloseAppModal } from "../sidebar/mainAppLocation";
 import { Button } from "../ui/button";
 import {
@@ -60,7 +59,8 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
+import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
+import { UsageAccessQuestion } from "./UsageAccessDialog";
 import { UsageMeters } from "./UsageMeters";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageSpend } from "./UsageSpend";
@@ -151,9 +151,8 @@ export function UsagePage() {
   );
 
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
-    const next = { ...preferences, ...patch };
-    setPreferences(next);
-    saveUsagePagePreferences(next);
+    setPreferences((current) => ({ ...current, ...patch }));
+    saveUsagePagePreferences(patch);
   };
   // The chart's measure is remembered with the period. Older saves hold "limits", which charts cost.
   const spendMetric = preferences.metric === "tokens" ? "tokens" : "cost";
@@ -267,6 +266,7 @@ export function UsagePage() {
     )
       return;
     const command = resolveUsageShortcut(event, keybindings);
+    if (command === null || isLayerOpenAboveAppModal()) return;
     if (command === "usage.open") {
       event.preventDefault();
       event.stopPropagation();
@@ -687,7 +687,9 @@ function UsageEnvironmentFilter({
                 }}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate">{environment.label}</span>
+                  <span dir="auto" className="min-w-0 flex-1 truncate">
+                    {environment.label}
+                  </span>
                   <span
                     className={cn(
                       "shrink-0 text-xs text-muted-foreground",

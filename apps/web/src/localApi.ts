@@ -1,7 +1,7 @@
-import type { ContextMenuItem, ContextMenuSource, LocalApi } from "@t3tools/contracts";
+import type { ContextMenuItem, ContextMenuSource, LocalApi } from "@t3tools/contracts/ipc";
 import { getMessages, msg } from "gt-react";
 
-import { isWebUrl } from "./browser/webUrl";
+import { isWebUrl } from "@t3tools/shared/url";
 import { requestConfirmDialog, type AppConfirmDialogOptions } from "./confirmDialog";
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
 import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
@@ -64,12 +64,10 @@ export function createLocalApi(): AppLocalApi {
         items: readonly ContextMenuItem<T>[],
         position?: { x: number; y: number },
         source?: ContextMenuSource,
+        options?: { minWidth: number },
       ): Promise<T | null> => {
         const m = await getMessages();
-        if (window.desktopBridge && window.desktopBridge.getClientPlatform() !== "darwin") {
-          return window.desktopBridge.showContextMenu(items, position, source) as Promise<T | null>;
-        }
-        return showContextMenuFallback(items, position, source, m);
+        return showContextMenuFallback(items, position, source, m, options?.minWidth);
       },
       close: async () => {
         dismissContextMenu();

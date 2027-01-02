@@ -62,7 +62,7 @@ export function PullRequestDetailHeaderBody({
       {title}
       <div className="mt-1.5 flex min-h-5 min-w-0 items-center justify-between gap-3 text-xs text-ink-muted">
         {/* Only the command shortens for ordinary names; it copies in full either way. */}
-        <PullRequestMetaLine className="max-w-3/4 shrink-0 whitespace-nowrap">
+        <PullRequestMetaLine className="max-w-3/4 shrink-0 whitespace-nowrap only:max-w-full">
           {author}
           {updated}
         </PullRequestMetaLine>
@@ -158,7 +158,7 @@ export function PullRequestDetailTabBar<Tab extends string>({
     >
       {/* Quiet text tabs: muted words, the chosen one on the fill tint, no bar and no accent. */}
       <ToggleGroup
-        className="shrink-0"
+        className="max-w-full shrink-0 flex-wrap"
         size="segmented"
         variant="default"
         value={[value]}

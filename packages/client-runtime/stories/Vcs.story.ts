@@ -1,4 +1,5 @@
-import { ProjectId, ThreadId, WS_METHODS } from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { describe, it } from "@effect/vitest";
 
 import * as Story from "../testkit/story/Story.ts";
@@ -272,6 +273,64 @@ describe("Spec: VCS Subscriptions, Cached Refs, and Stacked Actions", () => {
           limit: 100,
         }),
         Vcs.expectListRefsRequest(box, { cwd: "/other-repo", query: "release", limit: 100 }),
+      );
+    },
+  );
+
+  it.effect(
+    "finishes an in-flight listRefs load when refs change meanwhile, then reloads once",
+    () => {
+      const box = Vcs.box("vcs-refs-invalidation-in-flight");
+
+      return Story.make({ name: "vcs-refs-invalidation-in-flight", hosts: [box] })(
+        Vcs.open(box, { refsServer: { gateLive: true } }),
+        Vcs.mountListRefs(box, "repo", { cwd: "/repo", limit: 100 }),
+        Vcs.expectListRefsRequest(box, { cwd: "/repo", limit: 100 }),
+
+        Vcs.invalidateRefs(box),
+        Vcs.mountListRefs(box, "other-repo", { cwd: "/other-repo", limit: 100 }),
+        // The next request is the other list's, so the pending load was not started over.
+        Vcs.expectListRefsRequest(box, { cwd: "/other-repo", limit: 100, refresh: true }),
+
+        Vcs.releaseLiveRefs(box),
+        Vcs.awaitListRefsSuccess(box, "repo"),
+        Vcs.expectListRefsRequest(box, { cwd: "/repo", limit: 100, refresh: true }),
+      );
+    },
+  );
+
+  it.effect(
+    "surfaces typed listRefs failures while retrying and recovers once a retry succeeds",
+    () => {
+      const box = Vcs.box("vcs-refs-failure-and-retry-recovery");
+      const detail = "Failed to detect a VCS repository for this Git command.";
+
+      return Story.make({
+        name: "vcs-refs-failure-and-retry-recovery",
+        hosts: [box],
+        seedStorage: (storage) => {
+          Vcs.seedRefsCache(storage, box, "/cached-repo");
+        },
+      })(
+        Vcs.open(box, { refsServer: { listRefsFailure: detail } }),
+        // Uncached query (e.g. refKind: "local") surfaces Failure instead of staying Initial.
+        Vcs.mountListRefs(box, "local", { cwd: "/missing-repo", refKind: "local", limit: 100 }),
+        Vcs.expectListRefsRequest(box, { cwd: "/missing-repo", refKind: "local", limit: 100 }),
+        Vcs.awaitListRefsFailure(box, "local", { detailContains: detail, previousRefs: null }),
+
+        // Cached query surfaces Failure while keeping previous cached refs readable.
+        Vcs.mountListRefs(box, "cached", { cwd: "/cached-repo", limit: 100 }),
+        Vcs.expectListRefsRequest(box, { cwd: "/cached-repo", limit: 100 }),
+        Vcs.awaitListRefsFailure(box, "cached", {
+          detailContains: detail,
+          previousRefs: Vcs.CACHED_REFS,
+        }),
+
+        // Retrying in the background recovers both atoms once the host succeeds.
+        Vcs.configureRefs(box, { listRefsFailure: null }),
+        Story.advance("1 second"),
+        Vcs.awaitListRefsSuccess(box, "local", Vcs.LIVE_REFS),
+        Vcs.awaitListRefsSuccess(box, "cached", Vcs.LIVE_REFS),
       );
     },
   );

@@ -26,7 +26,9 @@ import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { useSidebarVisibility } from "../components/ui/sidebar";
 import { GeneralSettingsPanel, useSettingsRestore } from "../components/settings/SettingsPanels";
 
+import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { getCommandPaletteOpener } from "../commandPaletteStore";
+import { isLayerOpenAboveAppModal } from "../components/chat/composerFocusRedirect";
 import { isElectron } from "../env";
 import { registerCommands } from "../shortcuts/dispatcher";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
@@ -41,7 +43,10 @@ import {
 import { useEnvironments } from "../state/environments";
 import { SettingsScopeNotice } from "../components/settings/SettingsScopeNotice";
 import { SETTINGS_DEVICE_ONLY_PATHS } from "../components/settings/SettingsScopeSentence";
-import { SettingsPageContainer } from "../components/settings/settingsLayout";
+import {
+  SettingsLoadingNotice,
+  SettingsPageContainer,
+} from "../components/settings/settingsLayout";
 import { useRenderedSettingsPathname } from "../components/settings/useRenderedSettingsPathname";
 import {
   redirectSettingsEntry,
@@ -73,7 +78,7 @@ function RestoreDeviceDefaultsButton({ onRestored }: { onRestored: () => void })
 }
 
 function SettingsScopeBoundary({ pathname, children }: { pathname: string; children: ReactNode }) {
-  const { scope, connectedEnvironments } = useSettingsScope();
+  const { scope, connectedEnvironments, configPending } = useSettingsScope();
   const { environments } = useEnvironments();
   const gt = useGT();
   const m = useMessages();
@@ -106,6 +111,7 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
       : null);
   if (
     scope.kind !== "unavailable" &&
+    !configPending &&
     searchTarget &&
     targetAvailability &&
     !targetAvailability.isTargetAvailable
@@ -153,6 +159,13 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
         <p className="text-sm text-muted-foreground">{scope.message}</p>
       </SettingsPageContainer>
     );
+  if (scope.kind === "environment" && configPending) {
+    return (
+      <SettingsPageContainer>
+        <SettingsLoadingNotice />
+      </SettingsPageContainer>
+    );
+  }
   if (scope.kind === "environment" && connectedEnvironments.length === 0) {
     return (
       <SettingsPageContainer>
@@ -359,6 +372,7 @@ function SettingsContentLayout() {
             !event.ctrlKey &&
             !event.altKey;
           if (!isFindShortcut && !isSlashShortcut) return;
+          if (isCommandPaletteOpen() || isLayerOpenAboveAppModal()) return;
           if (!ownsKey(event)) return;
           const target = event.target;
           if (
@@ -456,9 +470,11 @@ function SettingsContentLayout() {
                   />
                 ) : null}
               </SettingsSlot>
+              {/* Switches render a `position: fixed` input. Uncontained, it escapes the masked scroller
+                  and Chromium 136 and older paint the mask itself, a black pane. */}
               <div
                 key={`${contentScopeKey}:${restoreSignal}`}
-                className="min-h-0 flex flex-1 flex-col"
+                className="contain-layout min-h-0 flex flex-1 flex-col"
               >
                 <SettingsScopeBoundary pathname={isList ? "/settings/general" : pathname}>
                   {isList ? <GeneralSettingsPanel /> : <Outlet />}

@@ -1,10 +1,8 @@
 import {
   ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   type AssistantCitation,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,
@@ -55,6 +53,26 @@ vi.mock(import("../../state/environments"), async (importOriginal) => ({
   useEnvironment: ((environmentId: string | null) =>
     environmentId === environment.environmentId ? environment : null) as never,
 }));
+vi.mock(import("../../state/presentation"), async (importOriginal) => {
+  const actual = await importOriginal();
+  const { Atom } = await import("effect/reactivity");
+  const envPresentation = Atom.make({
+    entry: { target: { label: environment.environmentId } },
+    connection: { phase: "connected" },
+    serverConfig: environment.serverConfig,
+  });
+  const emptyPresentation = Atom.make(null);
+  return {
+    ...actual,
+    environmentPresentations: {
+      ...actual.environmentPresentations,
+      presentationAtom: ((environmentId: string) =>
+        environmentId === environment.environmentId
+          ? envPresentation
+          : emptyPresentation) as typeof actual.environmentPresentations.presentationAtom,
+    },
+  };
+});
 vi.mock(import("../../speech/runEnvironmentSpeech"), () => ({
   runEnvironmentSpeech: Effect.runPromise as never,
 }));
@@ -206,6 +224,16 @@ async function clickButton(label: string) {
   await act(async () => button!.click());
 }
 
+async function pressKey(target: Element, key: string, init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  await act(async () => {
+    target.dispatchEvent(event);
+  });
+  return event;
+}
+
+const pressEscape = (target: Element, init?: KeyboardEventInit) => pressKey(target, "Escape", init);
+
 describe("citation comment source disappearance", () => {
   it("keeps the comment and keeps saving when the cited row unmounts mid-typing", async () => {
     using source = setup();
@@ -223,20 +251,18 @@ describe("citation comment source disappearance", () => {
 });
 
 describe("citation comment Enter shortcuts", () => {
-  it("does not leave on Alt+Enter or Ctrl+Alt+Enter", async () => {
+  it("does not leave on Alt+Enter, Ctrl+Alt+Enter, or a held Enter", async () => {
     using source = setup();
     const onSubmit = vi.fn();
     await using _screen = await mount(source.sourceAnchor, { onSubmit });
     await typeComment("draft");
 
-    const press = (init: KeyboardEventInit) =>
-      act(async () => {
-        textarea()!.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }),
-        );
-      });
+    const press = (init: KeyboardEventInit) => pressKey(textarea()!, "Enter", init);
     await press({ altKey: true });
     await press({ altKey: true, ctrlKey: true });
+    // Still prevented, so holding Enter does not add new lines to the comment.
+    expect((await press({ repeat: true })).defaultPrevented).toBe(true);
+    await press({ metaKey: true, repeat: true });
     expect(onSubmit).not.toHaveBeenCalled();
 
     await press({});
@@ -245,18 +271,14 @@ describe("citation comment Enter shortcuts", () => {
 });
 
 describe("citation comment discard confirmation", () => {
-  const pressEscape = (target: Element) =>
-    act(async () => {
-      target.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-      );
-    });
-
-  it("leaves on Escape once the comment is saved", async () => {
+  it("leaves on Escape once the comment is saved, and ignores a held or modified Escape", async () => {
     using source = setup();
     const onEscape = vi.fn();
     await using _screen = await mount(source.sourceAnchor, { onEscape });
     await typeComment("Check the second source");
+    await pressEscape(textarea()!, { repeat: true });
+    await pressEscape(textarea()!, { shiftKey: true });
+    expect(onEscape).not.toHaveBeenCalled();
     await pressEscape(textarea()!);
     expect(onEscape).toHaveBeenCalledOnce();
     expect(textarea()?.value).toBe("Check the second source");
@@ -277,6 +299,9 @@ describe("citation comment discard confirmation", () => {
 
     await pressEscape(textarea()!);
     expect(textarea()?.value).toBe("Check the second source");
+    expect(document.activeElement?.textContent).toBe("Keep editing");
+
+    await pressEscape(document.activeElement!, { repeat: true });
     expect(document.activeElement?.textContent).toBe("Keep editing");
 
     await pressEscape(document.activeElement!);

@@ -1,4 +1,4 @@
-import type { UsageBucket, UsageProviderKind } from "@t3tools/contracts";
+import type { UsageBucket, UsageProviderKind } from "@t3tools/contracts/usage";
 import {
   formatCount,
   formatDayShort,
@@ -7,7 +7,7 @@ import {
   formatTokens,
   formatUsd,
 } from "@t3tools/shared/usageFormat";
-import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
+import { formatCacheSavings, formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import {
   isModelCostUnknown,
   splitOutputTokens,
@@ -18,7 +18,10 @@ import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { useId, useState } from "react";
 
 import { InfoIcon } from "~/classicIcons";
-import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import {
+  mergeAnsweredUsage,
+  type EnvironmentUsageStatus,
+} from "@t3tools/client-runtime/state/usage-selection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button, InlineButton } from "../ui/button";
@@ -172,7 +175,7 @@ export function UsageSpend({
           </button>
         </span>
         <span data-usage-stat="">
-          <span data-usage-stat-figure="">{usd(merged.costQuality.cacheSavingsUsd)}</span>
+          <span data-usage-stat-figure="">{formatCacheSavings(merged.costQuality, m, locale)}</span>
           <span data-usage-stat-label="">
             <T>cache saved</T>
           </span>
