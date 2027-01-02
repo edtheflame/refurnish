@@ -976,6 +976,16 @@ function useSidebarThreads(input: {
   };
 }
 
+/** A captain works while its threads do. One that needs the user belongs to Needs you instead. */
+const isCaptainBusy = (
+  captain: EnvironmentThreadShell,
+  isWorking: (thread: EnvironmentThreadShell) => boolean,
+) =>
+  captain.pendingSubagentRequest == null &&
+  !captain.hasPendingUserInput &&
+  !captain.hasPendingApprovals &&
+  (isWorking(captain) || (captain.runningSubagentCount ?? 0) > 0);
+
 function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const {
     threads,
@@ -997,7 +1007,11 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     delegatedUnderParent,
     workingShelfEnabled,
     sortActiveBySend,
-    isWorking: inboxObservation.isWorking,
+    listsWorkingCaptains: true,
+    isWorking: (thread) =>
+      thread.captain
+        ? isCaptainBusy(thread, inboxObservation.isWorking)
+        : inboxObservation.isWorking(thread),
     inboxReturnAt: inboxObservation.returnedAt,
     sortSettled,
     heldRow: renamingRow,
